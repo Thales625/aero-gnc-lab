@@ -21,7 +21,7 @@ class Rotor:
     def update(self, dt):
         target_vel = self._control * self.max_ang_vel
 
-        d_omega = (target_vel - self.ang_vel) / self.tau 
+        d_omega = (target_vel - self.ang_vel) / max(self.tau, dt)
 
         self.ang_vel += d_omega * dt
 
