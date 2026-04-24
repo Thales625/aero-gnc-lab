@@ -1,5 +1,8 @@
 import numpy as np
 
+def quaternion_conjugate(q:np.ndarray) -> np.ndarray:
+    return q * np.array([1, -1, -1, -1])
+
 def quaternion_multiply(q1:np.ndarray, q2:np.ndarray) -> np.ndarray:
     w1, x1, y1, z1 = q1
     w2, x2, y2, z2 = q2
@@ -17,9 +20,9 @@ def rotate_vector(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     q_unit = q / norm
 
     # vec as quat
-    v_quat = np.array([0, v[0], v[1], v[2]])
+    v_quat = np.array([0., v[0], v[1], v[2]])
     
-    q_conj = q_unit * np.array([1, -1, -1, -1])
+    q_conj = quaternion_conjugate(q)
     
     # v' = q_unit * v_quat * q_conj
     return quaternion_multiply(quaternion_multiply(q_unit, v_quat), q_conj)[1:]
