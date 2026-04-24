@@ -1,5 +1,4 @@
 import numpy as np
-from time import monotonic
 
 class Sensor:
     INTERVAL = 0.
@@ -7,15 +6,14 @@ class Sensor:
     C = np.array([])
 
     def __init__(self, state:np.ndarray):
-        self.state = state # [x, y, z, vx, vy, vz, qw, qx, qy, qz, vr, vp, vy]
+        self.state = state
 
         self.output = self.C @ self.state
 
-        self.last_ut = monotonic()
+        self.last_ut = 0.
 
-    def __call__(self):
+    def __call__(self, now:float) -> np.ndarray:
         # update reading
-        now = monotonic()
         if now - self.last_ut > self.INTERVAL:
             self.last_ut = now
             self.output = (self.C @ self.state) + np.random.normal(0, self.NOISE, len(self.output))
@@ -23,28 +21,29 @@ class Sensor:
         return self.output
 
 
+
 class Accelerometer(Sensor):
-    INTERVAL = 10e-3 # 10 ms
+    INTERVAL = 10e-3
     NOISE = 10e-3
-    # TODO
     C = np.array([
-       #[x,  y,  z,  vx, vy, vz, qw, qx, qy, qz, vr, vp, vy]
-        [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.], # Ax
-        [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.], # Ay
-        [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.], # Az
+       #[ax, ay, az]
+        [1., 0., 0.], # ax
+        [0., 1., 0.], # ay
+        [0., 0., 1.], # az
     ])
 
-    def __init__(self, state:np.ndarray):
-        super().__init__(state)
+    def __init__(self, accel_state:np.ndarray):
+        # [Ax, Ay, Az]
+        super().__init__(accel_state)
 
 class Gyroscope(Sensor):
     INTERVAL = 5e-3
     NOISE = 10e-3
     C = np.array([
        #[x,  y,  z,  vx, vy, vz, qw, qx, qy, qz, vr, vp, vy]
-        [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1., 0., 0.], # Vr
-        [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1., 0.], # Vp
-        [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1.], # Vy
+        [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1., 0., 0.], # vr
+        [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1., 0.], # vp
+        [0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 1.], # vy
     ])
 
     def __init__(self, state:np.ndarray):
@@ -79,15 +78,23 @@ if __name__ == '__main__':
     from time import sleep
 
     state = np.array([0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.]) 
+    accel_state = np.array([0., 0., 0.])
 
+    acc = Accelerometer(accel_state)
     gyro = Gyroscope(state)
     gps = GPS(state)
     baro = Barometer(state)
 
+    t = 0.
     for i in range(10):
         sleep(0.1)
+        t += 0.1
+
+        accel_state += np.array([1., 1., 1.])
+
         state[0:3] += np.array([1., 1., 1.])
 
-        # print(f"State: {state} | GPS: {gps()}")
-        # print(f"State: {state} | Gyro: {gyro()}")
-        print(f"State: {state} | Baro: {baro()}")
+        print(f"State: {state} | Acc: {acc(t)}")
+        # print(f"State: {state} | GPS: {gps(t)}")
+        # print(f"State: {state} | Gyro: {gyro(t)}")
+        # print(f"State: {state} | Baro: {baro(t)}")

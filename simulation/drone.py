@@ -1,6 +1,6 @@
 import numpy as np
 
-from utils import quaternion_multiply, rotate_vector, quaternion_to_euler
+from utils import quaternion_multiply, quaternion_conjugate, quaternion_to_euler, rotate_vector
 from .solver import RK4
 from .earth import Earth
 
@@ -14,8 +14,11 @@ class Drone:
             0., 0., 0.,     # ang vel | Vec3
         ])
 
+        self.accel_body = np.array([0., 0., 0.])
+
         self.mass = mass
         self.rotors = []
+        self.sensors = dict()
 
         # moment of inertia
         width = 0.2
@@ -45,9 +48,12 @@ class Drone:
             # linear
             thrust_world = rotate_vector(rot, self._thrust_body)
             drag_force = (-self.k_linear_drag*Earth.rho(pos)*np.linalg.norm(vel))*vel
-            gravity = Earth.g
 
-            accel = gravity + (thrust_world + drag_force) / mass
+            accel = (thrust_world + drag_force) / mass
+
+            self.accel_body[:] = rotate_vector(quaternion_conjugate(rot), accel)
+
+            accel += Earth.g
 
             # angular
             omega_quat = np.array([0., ang_vel[0], ang_vel[1], ang_vel[2]])
@@ -154,6 +160,7 @@ class Drone:
 
 if __name__ == "__main__":
     from .rotor import Rotor
+    from .sensors import Accelerometer, Gyroscope, GPS, Barometer
 
     S0 = np.array([0., 0., 0.])
     V0 = np.array([0., 0., 0.,])
@@ -167,18 +174,27 @@ if __name__ == "__main__":
     quadcopter.rotation = Q0
     quadcopter.angular_velocity = W0
 
+    rotor_kt = 1.e-6
+    rotor_b = 2.e-8
+    rotor_rpm = 20_000
+    rotor_tau = 100e-3
+
     rotor_1 = Rotor(
         np.array([0.2, 0., 0.]),
-        0.005,
-        0.01,
-        1
+        rotor_kt,
+        rotor_b,
+        rotor_rpm,
+        True,
+        time_constant=rotor_tau
     )
 
     rotor_2 = Rotor(
         np.array([-0.2, 0., 0.]),
-        0.005,
-        0.01,
-        1
+        rotor_kt,
+        rotor_b,
+        rotor_rpm,
+        False,
+        time_constant=rotor_tau
     )
 
     rotor_1.control = 1.0
@@ -187,7 +203,15 @@ if __name__ == "__main__":
     quadcopter.add_rotor(rotor_1)
     quadcopter.add_rotor(rotor_2)
 
-    dt = 0.1
-    for i in range(10):
-        quadcopter.update(dt, i*dt)
-        print(quadcopter.position)
+    accelerometer = Accelerometer(quadcopter.accel_body)
+    gyro = Gyroscope(quadcopter.state)
+    gps = GPS(quadcopter.state)
+    baro = Barometer(quadcopter.state)
+
+    dt = 0.05
+    for i in range(100):
+        t = i*dt
+        quadcopter.update(dt, t)
+
+        # print(accelerometer(t))
+        print(quadcopter.position, gps(t))
