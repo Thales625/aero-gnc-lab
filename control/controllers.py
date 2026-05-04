@@ -9,7 +9,8 @@ class PIDController:
     def __call__(self, current_value, set_point, now):
         if self.last_time is not None:
             delta_time = float(now - self.last_time)
-            if delta_time == 0: delta_time = 0.001
+            if delta_time == 0.:
+                delta_time = 0.001
         else:
             delta_time = 0.1
 
@@ -26,7 +27,7 @@ class PIDController:
             self.last_error = error
 
         return self._limit_value(self.proportional_term + self.integral_term + self.derivative_term)
-    
+
     def _limit_value(self, value):
         return max(self.min_out_limit, min(self.max_out_limit, value))
 

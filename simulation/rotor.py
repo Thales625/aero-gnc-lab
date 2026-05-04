@@ -17,7 +17,7 @@ class Rotor:
 
         self.ang_vel = 0.
         self.max_ang_vel = max_rpm * 0.10472 # rad/s
-    
+
     def update(self, dt):
         target_vel = self._control * self.max_ang_vel
 
@@ -25,7 +25,8 @@ class Rotor:
 
         self.ang_vel += d_omega * dt
 
-        self.thrust = self.kt * self.ang_vel*abs(self.ang_vel)
+        self.thrust = (self.kt + np.random.normal(0, 1e-8, 1)[0]) * self.ang_vel*abs(self.ang_vel)
+        # self.thrust = self.kt * self.ang_vel*abs(self.ang_vel)
         self.torque = (1 if self.clockwise else -1) * self.b * self.ang_vel*abs(self.ang_vel)
 
     @property
@@ -55,9 +56,8 @@ if __name__ == "__main__":
 
     for t in np.arange(0., 10., dt):
         control = 0.
-        if t > 5 and t < 20: control = 1.
-
-        # control = np.cos(t)
+        if t > 5 and t < 20:
+            control = 1.
 
         rotor.control = control
 

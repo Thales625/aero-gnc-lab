@@ -15,15 +15,16 @@ def quaternion_multiply(q1:np.ndarray, q2:np.ndarray) -> np.ndarray:
 
 def rotate_vector(q: np.ndarray, v: np.ndarray) -> np.ndarray:
     norm = np.linalg.norm(q)
-    if norm < 1e-8: return v
+    if norm < 1e-8:
+        return v
 
     q_unit = q / norm
 
     # vec as quat
     v_quat = np.array([0., v[0], v[1], v[2]])
-    
+
     q_conj = quaternion_conjugate(q)
-    
+
     # v' = q_unit * v_quat * q_conj
     return quaternion_multiply(quaternion_multiply(q_unit, v_quat), q_conj)[1:]
 

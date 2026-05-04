@@ -1,7 +1,9 @@
+from simulation.sensors import Accelerometer, Gyroscope, GPS, Barometer
 from simulation.drone import Drone
 from simulation.rotor import Rotor
+from navigation.kalman import Kalman
 from control.control import Control
-from utils.quaternion import rotate_vector, quaternion_from_euler, quaternion_to_euler
+from utils.quaternion import rotate_vector, quaternion_from_euler
 
 import numpy as np
 
@@ -10,37 +12,41 @@ from matplotlib.animation import FuncAnimation
 from mpl_toolkits.mplot3d import Axes3D
 
 if __name__ == "__main__":
-    dt = 10. * 1e-3
+    dt = 10e-3
 
-    S0 = np.array([0., 0., 0.])
+    S0 = np.array([-5., -5., -5.])
     V0 = np.array([0., 0., 0.,])
     Q0 = quaternion_from_euler(0., 0., 0., True)
     W0 = np.array([0., 0., 0.])
 
     drone = Drone(1.0)
     drone.position = S0
-    drone.velocity = S0
+    drone.velocity = V0
     drone.rotation = Q0
     drone.angular_velocity = W0
 
-    rotor_kt = 1.e-6
-    rotor_b = 2.e-8
+    # rotors
+    rotor_kt  = 1e-6
+    rotor_b   = 2e-8
     rotor_rpm = 20_000
-    width = 0.1
-    
+    rotor_tau = 50e-3
+    width = 0.2
+
     rotor_fr = Rotor(
         np.array([width, width, 0.]),
         rotor_kt,
         rotor_b,
         rotor_rpm,
-        True
+        True,
+        time_constant=rotor_tau
     )
     rotor_fl = Rotor(
         np.array([width, -width, 0.]),
         rotor_kt,
         rotor_b,
         rotor_rpm,
-        False
+        False,
+        time_constant=rotor_tau
     )
 
     rotor_br = Rotor(
@@ -48,14 +54,16 @@ if __name__ == "__main__":
         rotor_kt,
         rotor_b,
         rotor_rpm,
-        False
+        False,
+        time_constant=rotor_tau
     )
     rotor_bl = Rotor(
         np.array([-width, -width, 0.]),
         rotor_kt,
         rotor_b,
         rotor_rpm,
-        True
+        True,
+        time_constant=rotor_tau
     )
 
     drone.add_rotor(rotor_fr)
@@ -64,13 +72,32 @@ if __name__ == "__main__":
     drone.add_rotor(rotor_br)
     drone.add_rotor(rotor_bl)
 
+    # sensors
+    accelerometer = drone.add_sensor("accelerometer", Accelerometer(drone.accel_body_state))
+    gyro = drone.add_sensor("gyro", Gyroscope(drone.state))
+    gps = drone.add_sensor("gps", GPS(drone.state))
+    baro = drone.add_sensor("baro", Barometer(drone.state))
+
+    # nagivation
+    kalman = Kalman(drone.state, baro, gps)
+
+    # control
     control = Control(dt, drone)
+    control.target_state[0] = 5.0
+    control.target_state[1] = 5.0
+    control.target_state[2] = 5.0
+
+    # control graph
+    fig = plt.figure(figsize=(17, 9))
+    gs = fig.add_gridspec(2, 2)
 
     # 3D graph
-    fig = plt.figure(figsize=(12, 9))
-    ax = fig.add_subplot(111, projection="3d")
+    ax = fig.add_subplot(gs[:, 0], projection="3d")
+    ax.set_title("3D View")
 
-    zoom = 1.
+    target_plot = ax.scatter(*control.target_state[0:3], c="r", s=50, label="target position")
+
+    zoom = 5.
     axis_length = 0.1
     ax.set_xlim([-zoom, zoom])
     ax.set_ylim([-zoom, zoom])
@@ -84,14 +111,58 @@ if __name__ == "__main__":
     axis_y, = ax.plot([], [], [], "g-", lw=2, label="right (y)")
     axis_z, = ax.plot([], [], [], "b-", lw=2, label="up (z)")
 
+    # position tracking graph
+    ax_pos = fig.add_subplot(gs[0, 1])
+    ax_pos.set_title("Position Tracking")
+    ax_pos.set_ylabel("Position (m)")
+    ax_pos.grid()
+
+    line_pos_x, = ax_pos.plot([],[], 'r-', label="X")
+    line_pos_y, = ax_pos.plot([],[], 'g-', label="Y")
+    line_pos_z, = ax_pos.plot([],[], 'b-', label="Z")
+
+    line_tgt_x, = ax_pos.plot([],[], 'r--', alpha=0.5, label="Target X")
+    line_tgt_y, = ax_pos.plot([],[], 'g--', alpha=0.5, label="Target Y")
+    line_tgt_z, = ax_pos.plot([],[], 'b--', alpha=0.5, label="Target Z")
+    ax_pos.legend()
+
+    pos_arr = [[], [], []]
+    tgt_arr = [[], [],[]]
+
+    # ESTIMATION
+    est_axis_x, = ax.plot([], [], [], "m-", lw=3, label="estimation")
+    est_axis_y, = ax.plot([], [], [], "m-", lw=3)
+    est_axis_z, = ax.plot([], [], [], "m-", lw=3)
+
     rotor_vectors = []
     for rotor in drone.rotors:
-        line, = ax.plot([], [], [], "r-" if rotor.clockwise else "g-", lw=3, alpha=0.8) 
-        # line, = ax.plot([], [], [], "m-", lw=3, alpha=0.8) 
+        line, = ax.plot([], [], [], "r-" if rotor.clockwise else "g-", lw=3, alpha=0.8)
         rotor_vectors.append(line)
 
+    ax.legend()
+
+    # control graph
+    ax_control = fig.add_subplot(gs[1, 1])
+    ax_control.set_title("Rotor Controls")
+    ax_control.set_xlabel("Time (s)")
+    ax_control.set_ylabel("Control Signal")
+    ax_control.set_ylim(0., 1.)
+    ax_control.grid()
+
+    line_controls = []
+    colors = ['r', 'g', 'b', "orange"]
+    labels = ["front-right", "front-left", "back-right", "back-left"]
+    for i in range(4):
+        line_c, = ax_control.plot([], [], color=colors[i], label=labels[i])
+        line_controls.append(line_c)
+
+    ax_control.legend()
+
+    t_arr = []
+    ctrl_arr = [[], [], [], []]
+
     # loop
-    camera_follow = True
+    camera_follow = False
     t = 0.
 
     def on_key(event):
@@ -103,29 +174,66 @@ if __name__ == "__main__":
     def on_scroll(event):
         global zoom
 
-        if not camera_follow: return
+        if not camera_follow:
+            return
 
         if event.button == "up":
-            zoom *= 1.1
-        elif event.button == "down":
             zoom /= 1.1
+        elif event.button == "down":
+            zoom *= 1.1
 
     def update(frame):
         global t
 
-        # execute N updates
-        for _ in range(5):
-            control.update(dt, t)
+        # execute N physics updates
+        for _ in range(10):
             drone.update(dt, t)
-            t += dt
 
-        # log
-        # roll, pitch, yaw = np.degrees(quaternion_to_euler(drone.rotation))
-        # print(f"T: {t:.1f} | Pitch: {pitch:.2f} Yaw: {yaw:.2f} Roll: {roll:.2f}")
-        # print(f"T: {t:.1f} | AngVel: {drone.angular_velocity}")
+            # get sensors data
+            acc_val  = accelerometer()
+            gyro_val = gyro()
+            baro_val = baro() if baro.data_ready else None
+            gps_val  = gps() if gps.data_ready else None
+
+            kalman.update(dt, acc_val, gyro_val, baro_val, gps_val)
+            control.update(dt, t)
+            t += dt
 
         pos = drone.position
         rot = drone.rotation
+
+        # update target position
+        if t>5:
+            control.target_state[0] = 3.0
+            control.target_state[1] = -3.0
+            control.target_state[2] = 3.0
+
+        # plot target position
+        target_plot._offsets3d = (
+            [control.target_state[0]],
+            [control.target_state[1]],
+            [control.target_state[2]]
+        )
+
+        t_arr.append(t)
+
+        for i in range(3):
+            pos_arr[i].append(pos[i])
+            tgt_arr[i].append(control.target_state[i])
+
+        # update position plot
+        line_pos_x.set_data(t_arr, pos_arr[0])
+        line_pos_y.set_data(t_arr, pos_arr[1])
+        line_pos_z.set_data(t_arr, pos_arr[2])
+
+        # update target plot
+        line_tgt_x.set_data(t_arr, tgt_arr[0])
+        line_tgt_y.set_data(t_arr, tgt_arr[1])
+        line_tgt_z.set_data(t_arr, tgt_arr[2])
+
+        # rescale plot limits
+        ax_pos.relim()
+        ax_pos.autoscale_view()
 
         # drone axis
         drone_x_axis = rotate_vector(rot, np.array([axis_length, 0., 0.]))
@@ -141,12 +249,31 @@ if __name__ == "__main__":
         axis_z.set_data([pos[0], pos[0] + drone_z_axis[0]], [pos[1], pos[1] + drone_z_axis[1]])
         axis_z.set_3d_properties([pos[2], pos[2] + drone_z_axis[2]])
 
+        # ESTIMATION
+        est_state = kalman.state
+        est_pos = est_state[0:3]
+        est_rot = est_state[6:10]
+
+        est_drone_x_axis = rotate_vector(est_rot, np.array([axis_length, 0., 0.]))
+        est_drone_y_axis = rotate_vector(est_rot, np.array([0., axis_length, 0.]))
+        est_drone_z_axis = rotate_vector(est_rot, np.array([0., 0., axis_length]))
+
+        est_axis_x.set_data([est_pos[0], est_pos[0] + est_drone_x_axis[0]], [est_pos[1], est_pos[1] + est_drone_x_axis[1]])
+        est_axis_x.set_3d_properties([est_pos[2], est_pos[2] + est_drone_x_axis[2]])
+
+        est_axis_y.set_data([est_pos[0], est_pos[0] + est_drone_y_axis[0]], [est_pos[1], est_pos[1] + est_drone_y_axis[1]])
+        est_axis_y.set_3d_properties([est_pos[2], est_pos[2] + est_drone_y_axis[2]])
+
+        est_axis_z.set_data([est_pos[0], est_pos[0] + est_drone_z_axis[0]], [est_pos[1], est_pos[1] + est_drone_z_axis[1]])
+        est_axis_z.set_3d_properties([est_pos[2], est_pos[2] + est_drone_z_axis[2]])
+
+        # rotors
         for i, rotor in enumerate(drone.rotors):
             rotor_pos_world = pos + rotate_vector(rot, rotor.pos)
-            
-            rotor_thrust_body = np.array([0., 0., rotor.thrust * 0.1])
+
+            rotor_thrust_body = np.array([0., 0., rotor.thrust * 0.2])
             rotor_thrust_world = rotate_vector(rot, rotor_thrust_body)
-            
+
             rotor_vectors[i].set_data(
                 [rotor_pos_world[0], rotor_pos_world[0] + rotor_thrust_world[0]],
                 [rotor_pos_world[1], rotor_pos_world[1] + rotor_thrust_world[1]]
@@ -164,7 +291,15 @@ if __name__ == "__main__":
         # lock camera roll
         ax.view_init(elev=ax.elev, azim=ax.azim)
 
-        return [axis_x, axis_y, axis_z] + rotor_vectors
+        # update control graph
+        for i in range(4):
+            ctrl_arr[i].append(drone.rotors[i].control)
+            line_controls[i].set_data(t_arr, ctrl_arr[i])
+
+        ax_control.relim()
+        ax_control.autoscale_view(scaley=False)
+
+        return [axis_x, axis_y, axis_z] + [line_tgt_x, line_tgt_y, line_tgt_z] + [line_pos_x, line_pos_y, line_pos_z] + rotor_vectors + line_controls + [est_axis_x, est_axis_y, est_axis_z]
 
     fig.canvas.mpl_connect("key_press_event", on_key)
     fig.canvas.mpl_connect("scroll_event", on_scroll)
@@ -172,5 +307,4 @@ if __name__ == "__main__":
     ani = FuncAnimation(fig, update, interval=dt*1000, blit=False, cache_frame_data=False)
 
     plt.tight_layout()
-    plt.legend()
     plt.show()

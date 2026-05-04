@@ -1,8 +1,10 @@
 import numpy as np
 
 from utils import quaternion_multiply, quaternion_conjugate, quaternion_to_euler, rotate_vector
-from .solver import RK4
+from .rotor import Rotor
+from .sensors import Sensor
 from .earth import Earth
+from .solver import RK4
 
 class Drone:
     def __init__(self, mass) -> None:
@@ -14,7 +16,7 @@ class Drone:
             0., 0., 0.,     # ang vel | Vec3
         ])
 
-        self.accel_body = np.array([0., 0., 0.])
+        self.accel_body_state = np.array([0., 0., 0.])
 
         self.mass = mass
         self.rotors = []
@@ -47,13 +49,13 @@ class Drone:
 
             # linear
             thrust_world = rotate_vector(rot, self._thrust_body)
-            drag_force = (-self.k_linear_drag*Earth.rho(pos)*np.linalg.norm(vel))*vel
+            drag_force = (-self.k_linear_drag*Earth.density(pos)*np.linalg.norm(vel))*vel
 
             accel = (thrust_world + drag_force) / mass
 
-            self.accel_body[:] = rotate_vector(quaternion_conjugate(rot), accel)
+            self.accel_body_state[:] = rotate_vector(quaternion_conjugate(rot), accel)
 
-            accel += Earth.g
+            accel += Earth.gravity
 
             # angular
             omega_quat = np.array([0., ang_vel[0], ang_vel[1], ang_vel[2]])
@@ -98,7 +100,12 @@ class Drone:
             self.rotation /= norm
         else:
             self.rotation = np.array([1.0, 0.0, 0.0, 0.0])
-    
+
+        # update sensors
+        for sensor in self.sensors.values():
+            sensor.update(ut)
+
+
     def add_rotor(self, rotor:Rotor):
         self.rotors.append(rotor)
 
@@ -117,12 +124,16 @@ class Drone:
 
             self.available_torque += np.abs(torque_body) + np.abs(yaw_torque_body)
 
+    def add_sensor(self, name:str, sensor:Sensor):
+        self.sensors[name] = sensor
+        return sensor
+
     @property
     def model_state(self) -> np.ndarray:
         # [x, y, z, x', y', z', r, p, y, r', p', y']
         x, y, z, vx, vy, vz, qw, qx, qy, qz, v_roll, v_pitch, v_yaw = self.state
-        roll, pitch, yaw = quaternion_to_euler([qw, qx, qy, qz])
-        
+        roll, pitch, yaw = quaternion_to_euler(np.array([qw, qx, qy, qz]))
+
         return np.array([
             x, y, z,
             vx, vy, vz,
@@ -203,15 +214,17 @@ if __name__ == "__main__":
     quadcopter.add_rotor(rotor_1)
     quadcopter.add_rotor(rotor_2)
 
-    accelerometer = Accelerometer(quadcopter.accel_body)
-    gyro = Gyroscope(quadcopter.state)
-    gps = GPS(quadcopter.state)
-    baro = Barometer(quadcopter.state)
+    quadcopter.add_sensor("accelerometer", Accelerometer(quadcopter.accel_body_state))
+    quadcopter.add_sensor("gyro", Gyroscope(quadcopter.state))
+    quadcopter.add_sensor("gps", GPS(quadcopter.state))
+    quadcopter.add_sensor("baro", Barometer(quadcopter.state))
 
     dt = 0.05
     for i in range(100):
         t = i*dt
         quadcopter.update(dt, t)
 
-        # print(accelerometer(t))
-        print(quadcopter.position, gps(t))
+        # print(quadcopter.accel_body, quadcopter.sensors["accelerometer"](t))
+        # print(quadcopter.angular_velocity, quadcopter.sensors["gyro"](t))
+        # print(quadcopter.position, quadcopter.sensors["gps"](t))
+        # print(quadcopter.position[2], quadcopter.sensors["baro"](t))
