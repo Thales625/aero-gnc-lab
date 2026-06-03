@@ -6,10 +6,8 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "driver/gpio.h"
-#include <math.h>
 
 // wi-fi
-#include <string.h>
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -20,24 +18,57 @@
 #include "tmtc.h"
 
 #include "mpu6050.h"
+#include <stdint.h>
+
+#define LED_BLUE_PIN  GPIO_NUM_7
+#define LED_RED_PIN   GPIO_NUM_8
+#define LED_GREEN_PIN GPIO_NUM_9
 
 #define SDA_GPIO_PIN GPIO_NUM_11
 #define SCL_GPIO_PIN GPIO_NUM_10
 
 #define DRONE_WIFI_SSID "Drone_BCUBE"
 #define DRONE_WIFI_PASS "12345678"
-#define DRONE_MAX_STA_CONN 4
+#define DRONE_MAX_STA_CONN 1
 #define DRONE_UDP_PORT 8888
+
+#define TELEMETRY_SAMPLING 10
 
 static const char* TAG = "drone";
 
 static mpu6050_dev_t mpu_dev = { 0 };
 
-static vector3f_t accel = { 0 };
-static vector3f_t ang_vel = { 0 };
-
 static QueueHandle_t telemetry_queue;
 static QueueHandle_t telecommand_queue;
+
+static void blink(uint32_t duration, bool red, bool green, bool blue) {
+    gpio_set_level(LED_BLUE_PIN, blue);
+    gpio_set_level(LED_RED_PIN, red);
+    gpio_set_level(LED_GREEN_PIN, green);
+    vTaskDelay(pdMS_TO_TICKS(duration));
+    gpio_set_level(LED_BLUE_PIN, 0);
+    gpio_set_level(LED_RED_PIN, 0);
+    gpio_set_level(LED_GREEN_PIN, 0);
+}
+
+static void drone_abort(uint32_t code) {
+    // set safe state
+    gpio_set_level(LED_BLUE_PIN, 0);
+    gpio_set_level(LED_RED_PIN, 0);
+    gpio_set_level(LED_GREEN_PIN, 0);
+
+    // log
+    ESP_LOGW(TAG, "ABORT! code: %d", code);
+
+    // abort loop
+    while (1) {
+        for (uint32_t i=0; i<code; i++) {
+            blink(150, 1, 0, 0);
+            vTaskDelay(pdMS_TO_TICKS(150));
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}
 
 static void wifi_init_softap(void) {
     ESP_ERROR_CHECK(esp_netif_init());
@@ -69,16 +100,26 @@ static void wifi_init_softap(void) {
 }
 
 static void drone_task(void *arg) {
-    telemetry_payload_t tm_payload;
+    // navigation
+    vector3f_t accel = { 0 };
+    vector3f_t ang_vel = { 0 };
+
+    // state
+    float thrust = 0.0f;
+
+    // telemetry
     telecommand_payload_t tc_payload;
+    telemetry_payload_t tm_payload;
+    uint32_t tm_counter = 0;
 
     if (mpu6050_get_motion(&mpu_dev, &accel, &ang_vel) != ESP_OK) {
         ESP_LOGW(TAG, "MPU6050: initial reading failed");
+        drone_abort(4);
     }
 
     // frequency
     TickType_t xLastWakeTime = xTaskGetTickCount();
-    const TickType_t xFrequency = pdMS_TO_TICKS(100); // ms
+    const TickType_t xFrequency = pdMS_TO_TICKS(10); // ms
 
     // main loop
     while (1) {
@@ -86,15 +127,8 @@ static void drone_task(void *arg) {
 
         // MPU6050: read data
         if (mpu6050_get_motion(&mpu_dev, &accel, &ang_vel) != ESP_OK) {
-            ESP_LOGW(TAG, "MPU6050: read failed");
-
-            accel.x = NAN;
-            accel.y = NAN;
-            accel.z = NAN;
-
-            ang_vel.x = NAN;
-            ang_vel.y = NAN;
-            ang_vel.z = NAN;
+            ESP_LOGE(TAG, "MPU6050: read failed");
+            drone_abort(5); // TODO: auto-land
         }
 
         // log values
@@ -103,12 +137,23 @@ static void drone_task(void *arg) {
         // consume telecommand
         {
             if (xQueueReceive(telecommand_queue, &tc_payload, 0) == pdTRUE) {
-                ESP_LOGI(TAG, "RECEIVE TELECOMMAND: %d", tc_payload.id);
+                ESP_LOGI(TAG, "RECEIVE TELECOMMAND ID(%u) = %d", tc_payload.id, tc_payload.param);
+
+                switch (tc_payload.id) {
+                    case 4: // thrust
+                        thrust = tc_payload.param/FIXED_POINT_SCALE;
+                        ESP_LOGI(TAG, "RECEIVE THRUST: %f", thrust);
+                        break;
+                    default:
+                        break;
+                }
             }
         }
 
         // populate telemetry
-        {
+        if (tm_counter++ >= TELEMETRY_SAMPLING) {
+            tm_counter = 0;
+
             tm_payload.ut = (uint32_t)(esp_timer_get_time() / 1000ULL);
             tm_payload.accel = accel;
             tm_payload.ang_vel = ang_vel;
@@ -116,10 +161,6 @@ static void drone_task(void *arg) {
             if (xQueueSend(telemetry_queue, &tm_payload, 0) != pdTRUE) {
                 ESP_LOGW(TAG, "skip sample: telemetry queue is full!");
             }
-            // else {
-            //     UBaseType_t items_in_queue = uxQueueMessagesWaiting(telemetry_queue);
-            //     ESP_LOGI(TAG, "samples in telemetry queue: %d", items_in_queue);
-            // }
         }
     }
     vTaskDelete(NULL);
@@ -238,11 +279,35 @@ void app_main(void) {
         wifi_init_softap();
     }
 
+    // GPIO configuration
+    {
+        gpio_config_t out_conf = {
+            .pin_bit_mask = (1ULL << LED_BLUE_PIN) |
+                            (1ULL << LED_RED_PIN) |
+                            (1ULL << LED_GREEN_PIN),
+            .mode = GPIO_MODE_OUTPUT,
+            .pull_up_en = GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE
+        };
+
+        if(gpio_config(&out_conf) != ESP_OK) {
+            ESP_LOGE(TAG, "GPIO failed to init");
+            drone_abort(1);
+        }
+        ESP_LOGI(TAG, "GPIO initialized");
+
+        // set default value
+        gpio_set_level(LED_BLUE_PIN, 0);
+        gpio_set_level(LED_RED_PIN, 0);
+        gpio_set_level(LED_GREEN_PIN, 0);
+    }
+
     // I2C initialization
     {
         if (i2cdev_init() != ESP_OK) {
             ESP_LOGE(TAG, "I2C failed to init");
-            return;
+            drone_abort(2);
         }
         ESP_LOGI(TAG, "I2C initialized");
         vTaskDelay(pdMS_TO_TICKS(100));
@@ -260,10 +325,13 @@ void app_main(void) {
         vTaskDelay(pdMS_TO_TICKS(200));
         if (mpu6050_init(&mpu_dev) || mpu6050_set_full_scale_gyro_range(&mpu_dev, MPU6050_GYRO_RANGE_500) || mpu6050_set_full_scale_accel_range(&mpu_dev, MPU6050_ACCEL_RANGE_4)) {
             ESP_LOGE(TAG, "MPU6050 failed to init");
-            return;
+            drone_abort(3);
         }
         ESP_LOGI(TAG, "MPU6050 initialized");
     }
+
+    // init indication
+    blink(1000, 0, 1, 0);
 
     // create tasks
     xTaskCreate(drone_task, "drone_task", 4096, NULL, 10, NULL);
