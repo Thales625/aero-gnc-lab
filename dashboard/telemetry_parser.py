@@ -8,6 +8,10 @@ def _get_define(defines, field):
         if define.startswith(field):
             return define.replace(field, "").strip()
 
+def get_define(filepath, define_name):
+    header = CppHeaderParser.CppHeader(filepath)
+    return _get_define(header.defines, define_name)
+
 def parse_telecommand_header(filepath):
     header = CppHeaderParser.CppHeader(filepath)
 

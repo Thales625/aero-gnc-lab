@@ -1,60 +1,65 @@
-from PyQt6.QtWidgets import QVBoxLayout, QLabel
+from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QSpinBox, QLineEdit, QLabel, QPushButton
+from PyQt6.QtGui import QIntValidator
 from PyQt6.QtCore import Qt
 
 from .base.widget import Widget
+
+from logger import Logger
 
 class ControllerDebuggerWidget(Widget):
     def __init__(self, title, telemetry_link, **kwargs):
         super().__init__(title, **kwargs)
 
         self.link = telemetry_link
+
         layout = QVBoxLayout()
 
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        # ID (int16)
+        id_layout = QHBoxLayout()
+        id_layout.addWidget(QLabel("ID:"))
 
-        '''
-        for signal_key, formatter_func in label_generators.items():
-            lbl = QLabel()
-            lbl.setStyleSheet("""
-                QLabel {
-                    font-size: 16px;
-                    font-weight: bold;
-                    color: white;
-                    background: transparent;
-                }
-            """)
+        self.id_input = QSpinBox()
+        self.id_input.setRange(-32768, 32767)
+        self.id_input.setValue(0)
 
-            # default value
-            try:
-                lbl.setText(formatter_func(0))
-            except Exception:
-                lbl.setText(f"{signal_key}: --")
+        id_layout.addWidget(self.id_input)
+        layout.addLayout(id_layout)
 
-            layout.addWidget(lbl)
-            self.labels.append(lbl)
+        # param (uint32)
+        param_layout = QHBoxLayout()
+        param_layout.addWidget(QLabel("Param:"))
 
-        '''
+        self.param_input = QLineEdit()
+        self.param_input.setPlaceholderText("0 - 4294967295")
+        self.param_input.setValidator(QIntValidator(0, 2147483647))
+
+        param_layout.addWidget(self.param_input)
+        layout.addLayout(param_layout)
+
         layout.addStretch()
 
-        self.wdt_label = QLabel()
-        self.wdt_label.setText("WDT: -- s")
-        layout.addWidget(self.wdt_label)
+        self.send_button = QPushButton("Send")
+        self.send_button.clicked.connect(self.send_command)
 
+        layout.addWidget(self.send_button)
+
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setLayout(layout)
 
+    def send_command(self):
+        cmd_id = self.id_input.value()
+
+        try:
+            param = int(self.param_input.text())
+
+            if not (0 <= param <= 0xFFFFFFFF):
+                raise ValueError(f"{param} is out of uint32 bounds")
+
+        except ValueError as e:
+            Logger.warning("Invalid param:", e)
+            return
+
+        self.link.transmit(cmd_id, param)
+
     def tick(self):
-        return
-        # update wdt
-        time_without_signal = self._last_update - self.link.wdt_last_packet
-        self.wdt_label.setText(f"WDT: {time_without_signal:.1f} s")
-        if time_without_signal >= self.link.WDT_TIMEOUT:
-            self.wdt_label.setStyleSheet("font-size: 22px; font-weight: bold; color: #c62828;")
-        else:
-            self.wdt_label.setStyleSheet("font-size: 22px; font-weight: bold; color: white;")
-
-        # update labels
-        for lbl in self.labels:
-            latest_value = self.store.get(lbl.signal_key, -1)
-
-            if latest_value:
-                lbl.setText(lbl.formatter_func(latest_value))
+        pass

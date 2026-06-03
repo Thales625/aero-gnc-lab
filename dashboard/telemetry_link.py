@@ -5,9 +5,11 @@ import queue
 from time import monotonic
 from pathlib import Path
 
+from numpy import fix
+
 from logger import Logger
 
-from telemetry_parser import parse_telemetry_header, parse_telecommand_header
+from telemetry_parser import parse_telemetry_header, parse_telecommand_header, get_define
 
 class TelemetryLink:
     def __init__(self, telemetry_queue:queue.Queue, telecommand_queue:queue.Queue):
@@ -19,7 +21,7 @@ class TelemetryLink:
         self.sock: socket.SocketType | None = None
 
         self.wdt_last_packet = monotonic()
-        self.WDT_TIMEOUT = 2.0
+        self.WDT_TIMEOUT = 1.0
 
         # get packet info
         base_dir = Path(__file__).resolve().parent
@@ -35,6 +37,12 @@ class TelemetryLink:
         except Exception as e:
             Logger.error(f"<Parser> Fatal error processing telecommand header: {e}")
             exit()
+
+        fixed_point_scale_str = get_define(header_path, "FIXED_POINT_SCALE")
+        if fixed_point_scale_str is None:
+            Logger.error("<Parser> FIXED_POINT_SCALE define not found!")
+            exit()
+        self.FIXED_POINT_SCALE = float(fixed_point_scale_str.replace('f', ''))
 
         # get packet size
         self.TM_PACKET_SIZE = struct.calcsize(self.TM_PACKET_FORMAT)
@@ -64,6 +72,8 @@ class TelemetryLink:
             self.thread.join(timeout=1.0)
 
     def transmit(self, id, param):
+        if not self.is_running: return False
+
         packet = {
             "id": id,
             "param": param
@@ -74,6 +84,8 @@ class TelemetryLink:
         return True
 
     def _loop(self):
+        if self.sock is None: return
+
         while self.is_running:
             # TELECOMMAND
             try:
@@ -86,7 +98,11 @@ class TelemetryLink:
                         if field == "magic":
                             values.append(int.from_bytes(self.TC_MAGIC_BYTES, byteorder="little"))
                         else:
-                            values.append(tc[field])
+                            value = tc[field]
+                            if isinstance(value, float):
+                                value = value * self.FIXED_POINT_SCALE
+
+                            values.append(int(value))
 
                     packet = struct.pack(self.TC_PACKET_FORMAT, *values)
 

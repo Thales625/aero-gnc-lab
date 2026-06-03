@@ -34,6 +34,7 @@ if __name__ == "__main__":
         ControllerWidget(
             "Normal",
             window.telemetry_link,
+            interval=0.2 # 200ms
         )
     )
     controller_debugger_widget = window.register_widget(
@@ -77,7 +78,7 @@ if __name__ == "__main__":
 
     window.resizeDocks(
         [dock_status, dock_accel, dock_controller],
-        [200, 600, 200],
+        [100, 600, 400],
         Qt.Orientation.Horizontal
     )
 
