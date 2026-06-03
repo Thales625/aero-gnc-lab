@@ -1,3 +1,11 @@
+# dashboard
+dashboard/assets/*
+
+# esp-idf
+firmware/.cache/
+firmware/build/
+firmware/sdkconfig.old
+
 # Backup
 *.bak
 
