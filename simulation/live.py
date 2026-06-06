@@ -1,91 +1,30 @@
-from simulation.sensors import Accelerometer, Gyroscope, GPS, Barometer
-from simulation.drone import Drone
-from simulation.rotor import Rotor
-from navigation.kalman import Kalman
-from control.control import Control
-from utils.quaternion import rotate_vector, quaternion_from_euler
+from simulation.config import SimulationConfig
 
+from utils.quaternion import rotate_vector
+
+import argparse
 import numpy as np
-
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
 from mpl_toolkits.mplot3d import Axes3D
 
 if __name__ == "__main__":
-    dt = 10e-3
+    parser = argparse.ArgumentParser()
 
-    S0 = np.array([-5., -5., -5.])
-    V0 = np.array([0., 0., 0.,])
-    Q0 = quaternion_from_euler(0., 0., 0., True)
-    W0 = np.array([0., 0., 0.])
-
-    drone = Drone(1.0)
-    drone.position = S0
-    drone.velocity = V0
-    drone.rotation = Q0
-    drone.angular_velocity = W0
-
-    # rotors
-    rotor_kt  = 1e-6
-    rotor_b   = 2e-8
-    rotor_rpm = 20_000
-    rotor_tau = 50e-3
-    width = 0.2
-
-    rotor_fr = Rotor(
-        np.array([width, width, 0.]),
-        rotor_kt,
-        rotor_b,
-        rotor_rpm,
-        True,
-        time_constant=rotor_tau
-    )
-    rotor_fl = Rotor(
-        np.array([width, -width, 0.]),
-        rotor_kt,
-        rotor_b,
-        rotor_rpm,
-        False,
-        time_constant=rotor_tau
+    parser.add_argument(
+        "--backend",
+        choices=["reference", "embedded"],
+        default="reference",
     )
 
-    rotor_br = Rotor(
-        np.array([-width, width, 0.]),
-        rotor_kt,
-        rotor_b,
-        rotor_rpm,
-        False,
-        time_constant=rotor_tau
-    )
-    rotor_bl = Rotor(
-        np.array([-width, -width, 0.]),
-        rotor_kt,
-        rotor_b,
-        rotor_rpm,
-        True,
-        time_constant=rotor_tau
-    )
+    args = parser.parse_args()
 
-    drone.add_rotor(rotor_fr)
-    drone.add_rotor(rotor_fl)
-
-    drone.add_rotor(rotor_br)
-    drone.add_rotor(rotor_bl)
-
-    # sensors
-    accelerometer = drone.add_sensor("accelerometer", Accelerometer(drone.accel_body_state))
-    gyro = drone.add_sensor("gyro", Gyroscope(drone.state))
-    gps = drone.add_sensor("gps", GPS(drone.state))
-    baro = drone.add_sensor("baro", Barometer(drone.state))
-
-    # nagivation
-    kalman = Kalman(drone.state, baro, gps)
-
-    # control
-    control = Control(dt, drone)
-    control.target_state[0] = 5.0
-    control.target_state[1] = 5.0
-    control.target_state[2] = 5.0
+    if args.backend == "reference":
+        from simulation.backend.reference import ReferenceBackend
+        backend = ReferenceBackend()
+    else:
+        from simulation.backend.embedded import EmbeddedBackend
+        backend = EmbeddedBackend()
 
     # control graph
     fig = plt.figure(figsize=(17, 9))
@@ -95,7 +34,7 @@ if __name__ == "__main__":
     ax = fig.add_subplot(gs[:, 0], projection="3d")
     ax.set_title("3D View")
 
-    target_plot = ax.scatter(*control.target_state[0:3], c="r", s=50, label="target position")
+    target_plot = ax.scatter(*backend.control.target_state[0:3], c="r", s=50, label="target position")
 
     zoom = 5.
     axis_length = 0.1
@@ -135,7 +74,7 @@ if __name__ == "__main__":
     est_axis_z, = ax.plot([], [], [], "m-", lw=3)
 
     rotor_vectors = []
-    for rotor in drone.rotors:
+    for rotor in backend.drone.rotors:
         line, = ax.plot([], [], [], "r-" if rotor.clockwise else "g-", lw=3, alpha=0.8)
         rotor_vectors.append(line)
 
@@ -187,39 +126,25 @@ if __name__ == "__main__":
 
         # execute N physics updates
         for _ in range(10):
-            drone.update(dt, t)
+            backend.sim_loop(t)
 
-            # get sensors data
-            acc_val  = accelerometer()
-            gyro_val = gyro()
-            baro_val = baro() if baro.data_ready else None
-            gps_val  = gps() if gps.data_ready else None
+            t += SimulationConfig.dt
 
-            kalman.update(dt, acc_val, gyro_val, baro_val, gps_val)
-            control.update(dt, t)
-            t += dt
-
-        pos = drone.position
-        rot = drone.rotation
-
-        # update target position
-        if t>5:
-            control.target_state[0] = 3.0
-            control.target_state[1] = -3.0
-            control.target_state[2] = 3.0
+        pos = backend.drone.position
+        rot = backend.drone.rotation
 
         # plot target position
         target_plot._offsets3d = (
-            [control.target_state[0]],
-            [control.target_state[1]],
-            [control.target_state[2]]
+            [backend.control.target_state[0]],
+            [backend.control.target_state[1]],
+            [backend.control.target_state[2]]
         )
 
         t_arr.append(t)
 
         for i in range(3):
             pos_arr[i].append(pos[i])
-            tgt_arr[i].append(control.target_state[i])
+            tgt_arr[i].append(backend.control.target_state[i])
 
         # update position plot
         line_pos_x.set_data(t_arr, pos_arr[0])
@@ -250,7 +175,7 @@ if __name__ == "__main__":
         axis_z.set_3d_properties([pos[2], pos[2] + drone_z_axis[2]])
 
         # ESTIMATION
-        est_state = kalman.state
+        est_state = backend.estimated_state
         est_pos = est_state[0:3]
         est_rot = est_state[6:10]
 
@@ -268,7 +193,7 @@ if __name__ == "__main__":
         est_axis_z.set_3d_properties([est_pos[2], est_pos[2] + est_drone_z_axis[2]])
 
         # rotors
-        for i, rotor in enumerate(drone.rotors):
+        for i, rotor in enumerate(backend.drone.rotors):
             rotor_pos_world = pos + rotate_vector(rot, rotor.pos)
 
             rotor_thrust_body = np.array([0., 0., rotor.thrust * 0.2])
@@ -293,7 +218,7 @@ if __name__ == "__main__":
 
         # update control graph
         for i in range(4):
-            ctrl_arr[i].append(drone.rotors[i].control)
+            ctrl_arr[i].append(backend.drone.rotors[i].control)
             line_controls[i].set_data(t_arr, ctrl_arr[i])
 
         ax_control.relim()
@@ -304,7 +229,7 @@ if __name__ == "__main__":
     fig.canvas.mpl_connect("key_press_event", on_key)
     fig.canvas.mpl_connect("scroll_event", on_scroll)
 
-    ani = FuncAnimation(fig, update, interval=dt*1000, blit=False, cache_frame_data=False)
+    ani = FuncAnimation(fig, update, interval=SimulationConfig.dt*1000, blit=False, cache_frame_data=False)
 
     plt.tight_layout()
     plt.show()

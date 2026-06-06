@@ -2,7 +2,7 @@ import numpy as np
 from scipy.linalg import solve_discrete_are
 from scipy.signal import cont2discrete
 
-from simulation.earth import Earth
+from simulation.environment.earth import Earth
 
 class Control:
     def __init__(self, dt, drone):
@@ -12,6 +12,11 @@ class Control:
         self.Ixx, self.Iyy, self.Izz = self.drone.moi
         self.g = np.linalg.norm(Earth.gravity)
         self.dt = dt
+
+        self.thrust = 0.0
+        self.roll_torque = 0.0
+        self.pitch_torque = 0.0
+        self.yaw_torque = 0.0
 
         # continuos time matrices
         self.Ac = np.zeros((12, 12))
@@ -50,36 +55,36 @@ class Control:
 
         # LQR
         pos_cost = 10
-        vel_cost = 100
+        vel_cost = 10
 
         ang_cost = 10
-        ang_vel_cost = 100
+        ang_vel_cost = 10
 
         self.Q = np.diag([
-            pos_cost, pos_cost, pos_cost, # position
+            pos_cost, pos_cost, pos_cost*5., # position
             vel_cost, vel_cost, vel_cost, # velocity
 
             ang_cost, ang_cost, ang_cost, # angle
             ang_vel_cost, ang_vel_cost, ang_vel_cost # angular velocity
         ])
 
-        self.R = np.diag([1, 1, 1, 1])
+        self.R = np.diag([1., 1., 1., 1.]) * 10.
 
         self.P = solve_discrete_are(self.Ad, self.Bd, self.Q, self.R)
         self.K = np.linalg.inv(self.R + self.Bd.T @ self.P @ self.Bd) @ (self.Bd.T @ self.P @ self.Ad)
 
         self.u_eq = np.array([self.drone.mass * self.g, 0., 0., 0.])
 
-    def update(self, dt, t):
+    def update(self, current_state, dt, t):
         # [x, y, z, x', y', z', r, p, y, r', p', y']^T
-        error = self.target_state - self.drone.model_state
+        error = self.target_state - current_state
 
         u_opt = self.K @ error
 
-        thrust, roll_torque, pitch_torque, yaw_torque = u_opt + self.u_eq
+        self.thrust, self.roll_torque, self.pitch_torque, self.yaw_torque = u_opt + self.u_eq
 
         # command
-        for i, force in enumerate(self.MMA(thrust, roll_torque, pitch_torque, yaw_torque)):
+        for i, force in enumerate(self.MMA(self.thrust, self.roll_torque, self.pitch_torque, self.yaw_torque)):
             self.drone.rotors[i].control = self.force_to_throttle(force, self.drone.rotors[i])
 
     # motor mixing algorithm (without priority)

@@ -1,4 +1,4 @@
-from PyQt6.QtWidgets import QWidget, QApplication, QMainWindow, QDockWidget
+from PyQt6.QtWidgets import QApplication, QMainWindow, QDockWidget
 from PyQt6.QtCore import Qt, QTimer
 
 import sys
@@ -22,7 +22,7 @@ class MainWindow(QMainWindow):
         self.telemetry_link = TelemetryLink(self.telemetry_queue, self.telecommand_queue)
 
         # --- storage ---
-        self.store = TelemetryStore(32)
+        self.store = TelemetryStore(100)
 
         # --- widget manager ---
         self.widget_manager = WidgetManager()
@@ -47,11 +47,13 @@ class MainWindow(QMainWindow):
         self.widget_manager.register(widget)
         return widget
 
-    def add_dock(self, widget, area=Qt.DockWidgetArea.LeftDockWidgetArea):
+    def add_dock(self, widget, area=Qt.DockWidgetArea.LeftDockWidgetArea, visible=True, floating=False):
         title = widget.title if hasattr(widget, "title") else ""
         dock = QDockWidget(title, self)
         dock.setWidget(widget)
         self.addDockWidget(area, dock)
+        dock.setVisible(visible)
+        dock.setFloating(floating)
         return dock
 
     def update_ui(self):

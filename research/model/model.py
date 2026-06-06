@@ -4,39 +4,39 @@ from scipy.signal import cont2discrete
 
 """
 A MATRIX
-      x y z   x' y' z'     r  p  y   r' p' y'
-x :   0 0 0   1  0  0      0  0  0   0  0  0 
-y :   0 0 0   0  1  0      0  0  0   0  0  0 
-z :   0 0 0   0  0  1      0  0  0   0  0  0 
-x':   0 0 0   0  0  0      0  g  0   0  0  0 
-y':   0 0 0   0  0  0      g  0  0   0  0  0 
-z':   0 0 0   0  0  0      0  0  0   0  0  0 
+            x y z   x' y' z'     r  p  y   r' p' y'
+d(x)/dt :   0 0 0   1  0  0      0  0  0   0  0  0
+d(y)/dt :   0 0 0   0  1  0      0  0  0   0  0  0
+d(z)/dt :   0 0 0   0  0  1      0  0  0   0  0  0
+d(vx)/dt:   0 0 0   0  0  0      0  g  0   0  0  0
+d(vy)/dt:   0 0 0   0  0  0      g  0  0   0  0  0
+d(vz)/dt:   0 0 0   0  0  0      0  0  0   0  0  0
 
-r :   0 0 0   0  0  0      0  0  0   1  0  0 
-p :   0 0 0   0  0  0      0  0  0   0  1  0 
-y :   0 0 0   0  0  0      0  0  0   0  0  1 
-r':   0 0 0   0  0  0      0  0  0   0  0  0 
-p':   0 0 0   0  0  0      0  0  0   0  0  0 
-y':   0 0 0   0  0  0      0  0  0   0  0  0 
+d(r)/dt :   0 0 0   0  0  0      0  0  0   1  0  0
+d(p)/dt :   0 0 0   0  0  0      0  0  0   0  1  0
+d(y)/dt :   0 0 0   0  0  0      0  0  0   0  0  1
+d(r')/dt:   0 0 0   0  0  0      0  0  0   0  0  0
+d(p')/dt:   0 0 0   0  0  0      0  0  0   0  0  0
+d(y')/dt:   0 0 0   0  0  0      0  0  0   0  0  0
 
 
 u = [Fthurst, Troll, Tpitch, Tyaw]
 
 B MATRIX
-    Fth    Tr   Tp   Ty
-x : 0      0    0    0
-y : 0      0    0    0
-z : 0      0    0    0
-x': 0      0    0    0
-y': 0      0    0    0
-z': 1/mass 0    0    0
+            Fth    Tr   Tp   Ty
+d(x)/dt :   0      0    0    0
+d(y)/dt :   0      0    0    0
+d(z)/dt :   0      0    0    0
+d(vx)/dt:   0      0    0    0
+d(vy)/dt:   0      0    0    0
+d(vz)/dt:   1/mass 0    0    0
 
-r : 0      0    0    0
-p : 0      0    0    0
-y : 0      0    0    0
-r': 0      1/Ix 0    0
-p': 0      0    1/Iy 0
-y': 0      0    0    1/Iz
+d(r)/dt :   0      0    0    0
+d(p)/dt :   0      0    0    0
+d(y)/dt :   0      0    0    0
+d(r')/dt:   0      1/Ix 0    0
+d(p')/dt:   0      0    1/Iy 0
+d(y')/dt:   0      0    0    1/Iz
 """
 
 class LinearizedDrone:
@@ -45,13 +45,13 @@ class LinearizedDrone:
         self.Ixx, self.Iyy, self.Izz = moi
         self.g = 9.81
         self.dt = dt
-        
+
         # [x, y, z, x', y', z', r, p, y, r', p', y']^T
         self.state = np.zeros(12)
 
         # [thrust, Troll, Tpitch, Tyaw]^T
         self.u_eq = np.array([self.mass * self.g, 0., 0., 0.])
-        
+
         # continuos time matrices
         self.Ac = np.zeros((12, 12))
         self.Bc = np.zeros((12, 4))
@@ -59,10 +59,10 @@ class LinearizedDrone:
         self.Ac[0, 3] = 1.0 # d(x)/dt = x'
         self.Ac[1, 4] = 1.0 # d(y)/dt = y'
         self.Ac[2, 5] = 1.0 # d(z)/dt = z'
-        
+
         self.Ac[3, 7] =  self.g # d(x')/dt =  g * pitch
         self.Ac[4, 6] = -self.g # d(y')/dt = -g * roll
-        
+
         self.Ac[6, 9]  = 1.0 # d(roll)/dt = r'
         self.Ac[7, 10] = 1.0 # d(pitch)/dt = p'
         self.Ac[8, 11] = 1.0 # d(yaw)/dt = y'
@@ -91,20 +91,20 @@ class LinearizedDrone:
 
     def step(self, u_k):
         self.state = self.Ad @ self.state + self.Bd @ u_k
-            
+
         y_k = self.C @ self.state + self.D @ u_k
-        
+
         return self.state, y_k
 
     @property
     def position(self): return self.state[0:3]
-    
+
     @property
     def velocity(self): return self.state[3:6]
-    
+
     @property
     def euler_angles(self): return self.state[6:9]
-    
+
     @property
     def angular_velocity(self): return self.state[9:12]
 
@@ -115,7 +115,7 @@ if __name__ == "__main__":
     mass = 1.0
     moi = [0.01, 0.01, 0.02] # Ixx, Iyy, Izz
     dt = 0.1
-    
+
     drone = LinearizedDrone(mass, moi, dt)
 
     t_max = 10.0
@@ -152,11 +152,11 @@ if __name__ == "__main__":
     # simulation loop
     for i in range(n_steps):
         error = target_state - drone.state
-    
+
         u_opt = K @ error
-        
+
         state, y = drone.step(u_opt)
-        
+
         history[i, :] = state
 
     pos_x = history[:, 0]

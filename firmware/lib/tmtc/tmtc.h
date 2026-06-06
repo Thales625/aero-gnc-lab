@@ -30,9 +30,12 @@ typedef struct __attribute__((packed)) {
 // downlink
 typedef struct __attribute__((packed)) {
     uint32_t ut;
-
+    uint8_t phase;
     vector3f_t accel;
     vector3f_t ang_vel;
+
+    float target_thrust;
+    vector3f_t target_ang_vel;
 } telemetry_payload_t;
 
 typedef struct __attribute__((packed)) {

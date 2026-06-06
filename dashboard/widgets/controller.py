@@ -6,8 +6,6 @@ from .base.widget import Widget
 from .joystick import JoystickWidget
 from .thrust_lever import ThrustLeverWidget
 
-from logger import Logger
-
 class ControllerWidget(Widget):
     def __init__(self, title, telemetry_link, **kwargs):
         super().__init__(title, **kwargs)
@@ -15,7 +13,7 @@ class ControllerWidget(Widget):
         self.link = telemetry_link
 
         # states
-        self.ang_vel_x, self.ang_vel_y = 0., 0.
+        self.target_pitch_vel, self.target_yaw_vel = 0., 0.
         self.thrust = 0.
 
         self.ang_vel_dirty = False
@@ -75,15 +73,15 @@ class ControllerWidget(Widget):
 
     def set_arm(self, state):
         if state: # arm
-            self.link.transmit(id=1, param=1)
+            self.link.transmit(id=1, param=self.link.TC_MAGIC_BYTES)
         else: # disarm
-            self.link.transmit(id=1, param=0)
+            self.link.transmit(id=0, param=0)
 
         self.arm_button.setText("ARMED" if state else "DISARMED")
 
     def on_ang_vel_stick(self, x, y):
-        self.ang_vel_x = float(x)
-        self.ang_vel_y = float(y)
+        self.target_yaw_vel = float(x)
+        self.target_pitch_vel = float(y)
         self.ang_vel_dirty = True
 
     def on_thrust_stick(self, thrust):
@@ -92,10 +90,10 @@ class ControllerWidget(Widget):
 
     def tick(self):
         if self.thrust_dirty:
-            self.link.transmit(id=4, param=self.thrust)
+            self.link.transmit(id=5, param=self.thrust)
             self.thrust_dirty = False
 
         if self.ang_vel_dirty:
-            self.link.transmit(id=2, param=self.ang_vel_x)
-            self.link.transmit(id=3, param=self.ang_vel_y)
+            self.link.transmit(id=2, param=self.target_pitch_vel)
+            self.link.transmit(id=4, param=self.target_yaw_vel)
             self.ang_vel_dirty = False

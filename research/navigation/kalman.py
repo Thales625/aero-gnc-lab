@@ -1,8 +1,8 @@
 import numpy as np
 
-from simulation.sensors import Sensor
-from utils.quaternion import rotate_vector, quaternion_multiply
-from simulation.earth import Earth
+from simulation.environment.sensors import Sensor
+from simulation.environment.earth import Earth
+from utils.quaternion import rotate_vector, quaternion_multiply, quaternion_to_euler
 
 class Kalman:
     def __init__(self, initial_state:np.ndarray, barometer:Sensor, gps:Sensor):
@@ -14,12 +14,25 @@ class Kalman:
         self.R_baro = np.array([50. + barometer.noise**2]) # measurement noise (only z)
         self.H_baro = barometer.C
 
-        self.R_gps = np.eye(3) * (10000. + gps.noise**2)
+        self.R_gps = np.eye(3) * (1000. + gps.noise**2)
         self.H_gps = gps.C
 
     @property
     def state(self) -> np.ndarray:
         return self.state_est.copy()
+
+    @property
+    def model_state(self) -> np.ndarray:
+        # [x, y, z, x', y', z', r, p, y, r', p', y']
+        x, y, z, vx, vy, vz, qw, qx, qy, qz, v_roll, v_pitch, v_yaw = self.state
+        roll, pitch, yaw = quaternion_to_euler(np.array([qw, qx, qy, qz]))
+
+        return np.array([
+            x, y, z,
+            vx, vy, vz,
+            roll, pitch, yaw,
+            v_roll, v_pitch, v_yaw
+        ])
 
     def update(self, dt:float, acc:np.ndarray, gyro:np.ndarray, baro:np.ndarray|None, gps:np.ndarray|None):
         pos = self.state_est[0:3]
@@ -76,7 +89,11 @@ class Kalman:
             self.state_est[6:10] /= np.linalg.norm(self.state_est[6:10]) # re-normalize quaternion
 
 if __name__ == "__main__":
-    from simulation.sensors import *
+    from simulation.sensors import Accelerometer, Gyroscope, GPS, Barometer
+
+    from numpy import set_printoptions
+
+    set_printoptions(precision=2, suppress=True, formatter={'float': lambda v: f"{v:.2f},"})
 
     state = np.array([
         0., 0., 0., # position | Vec3
@@ -88,11 +105,10 @@ if __name__ == "__main__":
 
     accel_body_state = np.array([0., 0., 0.])
 
-    acc = Accelerometer(accel_body_state)
+    accelerometer = Accelerometer(accel_body_state)
     gyro = Gyroscope(state)
-
+    gps = GPS(state, noise=0.2)
     baro = Barometer(state)
-    gps = GPS(state)
 
     kalman = Kalman(state, baro, gps)
 
@@ -100,13 +116,16 @@ if __name__ == "__main__":
     for t in np.arange(0., 30., dt):
         state[2] += dt
 
+        for sensor in [accelerometer, gyro, gps, baro]:
+            sensor.update(t)
+
         # update sensors
-        acc.update(t)
-        gyro.update(t)
-        baro.update(t)
-        gps.update(t)
+        acc_val  = accelerometer()
+        gyro_val = gyro()
+        baro_val = baro() if baro.data_ready else None
+        gps_val  = gps() if gps.data_ready else None
 
         # update kalman
-        kalman.update(dt, acc(), gyro(), baro(), gps())
+        kalman.update(dt, acc_val, gyro_val, baro_val, gps_val)
 
-        print("pos:", kalman.state[0:3])
+        print("delta state:", kalman.state - state)

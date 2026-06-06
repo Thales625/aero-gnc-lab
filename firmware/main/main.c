@@ -15,6 +15,7 @@
 #include "lwip/sockets.h"
 
 #include "math_helper.h"
+#include "flight_logic.h"
 #include "tmtc.h"
 
 #include "mpu6050.h"
@@ -100,22 +101,14 @@ static void wifi_init_softap(void) {
 }
 
 static void drone_task(void *arg) {
-    // navigation
-    vector3f_t accel = { 0 };
-    vector3f_t ang_vel = { 0 };
-
-    // state
-    float thrust = 0.0f;
+    // flight logic
+    flight_logic_t flight_logic;
+    flight_logic_init(&flight_logic);
 
     // telemetry
     telecommand_payload_t tc_payload;
     telemetry_payload_t tm_payload;
     uint32_t tm_counter = 0;
-
-    if (mpu6050_get_motion(&mpu_dev, &accel, &ang_vel) != ESP_OK) {
-        ESP_LOGW(TAG, "MPU6050: initial reading failed");
-        drone_abort(4);
-    }
 
     // frequency
     TickType_t xLastWakeTime = xTaskGetTickCount();
@@ -126,9 +119,9 @@ static void drone_task(void *arg) {
         vTaskDelayUntil(&xLastWakeTime, xFrequency);
 
         // MPU6050: read data
-        if (mpu6050_get_motion(&mpu_dev, &accel, &ang_vel) != ESP_OK) {
+        if (mpu6050_get_motion(&mpu_dev, &flight_logic.state.accel, &flight_logic.state.ang_vel) != ESP_OK) {
             ESP_LOGE(TAG, "MPU6050: read failed");
-            drone_abort(5); // TODO: auto-land
+            drone_abort(4); // TODO: auto-land
         }
 
         // log values
@@ -137,12 +130,24 @@ static void drone_task(void *arg) {
         // consume telecommand
         {
             if (xQueueReceive(telecommand_queue, &tc_payload, 0) == pdTRUE) {
-                ESP_LOGI(TAG, "RECEIVE TELECOMMAND ID(%u) = %d", tc_payload.id, tc_payload.param);
-
                 switch (tc_payload.id) {
-                    case 4: // thrust
-                        thrust = tc_payload.param/FIXED_POINT_SCALE;
-                        ESP_LOGI(TAG, "RECEIVE THRUST: %f", thrust);
+                    case 0:
+                        flight_logic.should_arm = 0;
+                        break;
+                    case 1:
+                        flight_logic.should_arm = tc_payload.param == TELECOMMAND_MAGIC;
+                        break;
+                    case 2: // target pitch vel
+                        flight_logic.state.target_ang_vel.x = tc_payload.param/FIXED_POINT_SCALE;
+                        break;
+                    case 3: // target roll vel
+                        flight_logic.state.target_ang_vel.y = tc_payload.param/FIXED_POINT_SCALE;
+                        break;
+                    case 4: // target yaw vel
+                        flight_logic.state.target_ang_vel.z = tc_payload.param/FIXED_POINT_SCALE;
+                        break;
+                    case 5: // thrust
+                        flight_logic.state.target_thrust = tc_payload.param/FIXED_POINT_SCALE;
                         break;
                     default:
                         break;
@@ -150,13 +155,21 @@ static void drone_task(void *arg) {
             }
         }
 
+        // update flight logic
+        {
+            flight_logic_update(&flight_logic);
+        }
+
         // populate telemetry
         if (tm_counter++ >= TELEMETRY_SAMPLING) {
             tm_counter = 0;
 
             tm_payload.ut = (uint32_t)(esp_timer_get_time() / 1000ULL);
-            tm_payload.accel = accel;
-            tm_payload.ang_vel = ang_vel;
+            tm_payload.accel = flight_logic.state.accel;
+            tm_payload.ang_vel = flight_logic.state.ang_vel;
+            tm_payload.phase = (uint8_t)flight_logic.state.phase;
+            tm_payload.target_thrust = flight_logic.state.target_thrust;
+            tm_payload.target_ang_vel = flight_logic.state.target_ang_vel;
 
             if (xQueueSend(telemetry_queue, &tm_payload, 0) != pdTRUE) {
                 ESP_LOGW(TAG, "skip sample: telemetry queue is full!");

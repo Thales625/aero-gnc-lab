@@ -5,8 +5,6 @@ import queue
 from time import monotonic
 from pathlib import Path
 
-from numpy import fix
-
 from logger import Logger
 
 from telemetry_parser import parse_telemetry_header, parse_telecommand_header, get_define
@@ -100,9 +98,10 @@ class TelemetryLink:
                         else:
                             value = tc[field]
                             if isinstance(value, float):
-                                value = value * self.FIXED_POINT_SCALE
-
-                            values.append(int(value))
+                                value = int(value * self.FIXED_POINT_SCALE)
+                            elif isinstance(value, bytes):
+                                value = int.from_bytes(value, byteorder="little", signed=True)
+                            values.append(value)
 
                     packet = struct.pack(self.TC_PACKET_FORMAT, *values)
 
