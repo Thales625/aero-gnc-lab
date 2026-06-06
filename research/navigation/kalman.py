@@ -89,7 +89,7 @@ class Kalman:
             self.state_est[6:10] /= np.linalg.norm(self.state_est[6:10]) # re-normalize quaternion
 
 if __name__ == "__main__":
-    from simulation.sensors import Accelerometer, Gyroscope, GPS, Barometer
+    from simulation.environment.sensors import Accelerometer, Gyroscope, GPS, Barometer
 
     from numpy import set_printoptions
 

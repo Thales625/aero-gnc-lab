@@ -1,1 +1,4 @@
-idf_component_register(INCLUDE_DIRS ".")
+idf_component_register(
+    SRCS math_helper.c
+    INCLUDE_DIRS .
+)

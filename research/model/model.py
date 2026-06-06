@@ -109,7 +109,7 @@ class LinearizedDrone:
     def angular_velocity(self): return self.state[9:12]
 
 
-if __name__ == "__main__":
+def model_test():
     import matplotlib.pyplot as plt
 
     mass = 1.0

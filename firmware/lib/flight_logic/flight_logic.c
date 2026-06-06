@@ -2,6 +2,8 @@
 
 #include <math.h>
 
+#include "kalman.h"
+
 #ifdef SIMULATION_BUILD
 #include <stddef.h>
 #include <stdio.h>
