@@ -97,16 +97,13 @@ class EmbeddedBackend():
         # update avionics
         self.avionics.set_sensors(
             ut=t*1000, # ms
-            ax=acc_val[0], ay=acc_val[1], az=acc_val[2],
-            rx=gyro_val[0], ry=gyro_val[1], rz=gyro_val[2]
+            accel_val=acc_val,
+            gyro_val=gyro_val
         )
         self.avionics.update(t)
 
-        self.avionics.state.rotor_cmd[0]
-
         # apply control
-        self.drone.rotors
-        for i, cmd in enumerate(self.avionics.rotor_cmd):
+        for i, cmd in enumerate(self.avionics.state.rotor_cmd):
             self.drone.rotors[i].control = cmd
 
     @property

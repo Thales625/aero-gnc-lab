@@ -1,4 +1,5 @@
 import ctypes
+import numpy as np
 
 import bindings.flight_logic_bindings as _lib
 
@@ -18,14 +19,14 @@ class AvionicsSim:
     def update(self, t):
         _lib.flight_logic_update(ctypes.byref(self._core))
 
-    def set_sensors(self, ut, ax, ay, az, rx, ry, rz):
+    def set_sensors(self, ut, accel_val:np.ndarray, gyro_val:np.ndarray):
         self._core.state.ut = int(ut)
-        self._core.state.accel.x = float(ax)
-        self._core.state.accel.y = float(ay)
-        self._core.state.accel.z = float(az)
-        self._core.state.ang_vel.x = float(rx)
-        self._core.state.ang_vel.y = float(ry)
-        self._core.state.ang_vel.z = float(rz)
+        self._core.state.accel.x = accel_val[0]
+        self._core.state.accel.y = accel_val[1]
+        self._core.state.accel.z = accel_val[2]
+        self._core.state.ang_vel.x = gyro_val[0]
+        self._core.state.ang_vel.y = gyro_val[1]
+        self._core.state.ang_vel.z = gyro_val[2]
 
     def __getattr__(self, name):
         return getattr(self._core, name)
@@ -36,28 +37,29 @@ class AvionicsSim:
         else:
             setattr(self._core, name, value)
 
-    # get attrib
-    def getattr(self, attr_str:str):
-        _ = self._core
-        attr_arr = attr_str.split(".")
-        try:
-            for attr in attr_arr:
-                _ = getattr(_, attr)
-        except AttributeError as e:
-            print(f"Avionics Wrapper AttributeError: {e} | Raw attr: {attr_str}")
-        return _
+    def list_attribs(self):
+        attrs = {}
 
-    # getters
-    @property
-    def phase(self): return self._core.state.phase
-    @phase.setter
-    def phase(self, value): self._core.state.phase = value
+        def recurse(obj, prefix=""):
+            if not hasattr(type(obj), "_fields_"):
+                return
 
-    @property
-    def should_arm(self): return self._core.should_arm
+            for name, field_type in obj._fields_:
+                full_name = f"{prefix}.{name}" if prefix else name
 
-    @property
-    def trigger_shutdown(self): return self._core.trigger_shutdown
+                if hasattr(field_type, "_fields_"):
+                    recurse(getattr(obj, name), full_name)
+                else:
+                    attrs[full_name] = field_type
 
-    @property
-    def rotor_cmd(self): return self._core.state.rotor_cmd
+        recurse(self._core)
+
+        return attrs
+
+if __name__ == "__main__":
+    avionics = AvionicsSim()
+
+    print("---Avionics Attribs---")
+    for attrib_name, attrib_type in avionics.list_attribs().items():
+        print(f"\t{attrib_name}: <{attrib_type.__name__}>")
+    print("----------------------")
