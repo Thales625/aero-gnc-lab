@@ -15,8 +15,8 @@ class TelemetryLink:
         self.telecommand_queue = telecommand_queue
 
         self.is_running = False
-        self.thread: threading.Thread | None = None
         self.sock: socket.SocketType | None = None
+        self.thread: threading.Thread | None = None
 
         self.wdt_last_packet = monotonic()
         self.WDT_TIMEOUT = 1.0
@@ -96,7 +96,7 @@ class TelemetryLink:
                         if field == "magic":
                             values.append(int.from_bytes(self.TC_MAGIC_BYTES, byteorder="little"))
                         else:
-                            value = tc[field]
+                            value = tc.get(field, 0)
                             if isinstance(value, float):
                                 value = int(value * self.FIXED_POINT_SCALE)
                             elif isinstance(value, bytes):
