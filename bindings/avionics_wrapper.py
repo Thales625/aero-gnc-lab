@@ -13,11 +13,17 @@ class AvionicsSim:
         object.__setattr__(self, "_cb", _lib.sim_log_callback_t(logger))
         _lib.flight_logic_set_sim_logger(self._cb)
 
+        # time
+        self.delay = 40. * 1e-3
+        self._last_t = 0.0
+
     def init(self):
         _lib.flight_logic_init(ctypes.byref(self._core))
 
     def update(self, t):
-        _lib.flight_logic_update(ctypes.byref(self._core))
+        if t - self._last_t >= self.delay:
+            _lib.flight_logic_update(ctypes.byref(self._core))
+            self._last_t = t
 
     def set_sensors(self, ut, accel_val:np.ndarray, gyro_val:np.ndarray):
         self._core.state.ut = int(ut)
