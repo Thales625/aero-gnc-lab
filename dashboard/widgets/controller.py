@@ -75,7 +75,7 @@ class ControllerWidget(Widget):
         if state: # arm
             self.link.transmit(id=1, param=self.link.TC_MAGIC_BYTES)
         else: # disarm
-            self.link.transmit(id=0, param=0)
+            self.link.transmit(id=0, param=self.link.TC_MAGIC_BYTES)
 
         self.arm_button.setText("ARMED" if state else "DISARMED")
 

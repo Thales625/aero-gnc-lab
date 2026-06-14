@@ -132,10 +132,14 @@ static void drone_task(void *arg) {
             if (xQueueReceive(telecommand_queue, &tc_payload, 0) == pdTRUE) {
                 switch (tc_payload.id) {
                     case 0:
-                        flight_logic.should_arm = 0;
+                        if (tc_payload.param == TELECOMMAND_MAGIC) {
+                            flight_logic.armed = 0;
+                        }
                         break;
                     case 1:
-                        flight_logic.should_arm = tc_payload.param == TELECOMMAND_MAGIC;
+                        if (tc_payload.param == TELECOMMAND_MAGIC) {
+                            flight_logic.armed = 1;
+                        }
                         break;
                     case 2: // target pitch vel
                         flight_logic.state.target_ang_vel.x = tc_payload.param/FIXED_POINT_SCALE;
