@@ -1,6 +1,9 @@
 #ifndef __FLIGHT_LOGIC_H__
 #define __FLIGHT_LOGIC_H__
 
+#include "kalman.h"
+#include "controller.h"
+
 #ifdef SIMULATION_BUILD
 typedef void (*sim_log_callback_t)(const char *msg);
 void flight_logic_set_sim_logger(sim_log_callback_t cb);
@@ -37,10 +40,13 @@ typedef struct {
     vector3f_t accel;
     vector3f_t ang_vel;
 
-    // command
-    float target_thrust;
-    vector3f_t target_ang_vel;
+    // navigation
+    kalman_t kalman;
 
+    // controller
+    lqr_t controller;
+
+    // command
     float rotor_cmd[4];
 } flight_state_t;
 

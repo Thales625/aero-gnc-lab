@@ -1,8 +1,9 @@
 #include "flight_logic.h"
 
-#include <math.h>
-
 #include "kalman.h"
+#include "controller.h"
+
+#include <string.h>
 
 #ifdef SIMULATION_BUILD
 #include <stddef.h>
@@ -30,43 +31,61 @@ static const char* TAG = "flight_logic";
 #endif
 
 void flight_logic_init(flight_logic_t *core) {
-    core->state.phase = PHASE_WAITING;
-    core->state.target_thrust = 0.0f;
-    core->state.target_ang_vel.x = core->state.target_ang_vel.y = core->state.target_ang_vel.z = 0.0f;
-    core->armed = false;
-    core->state.rotor_cmd[0] = core->state.rotor_cmd[1] = core->state.rotor_cmd[2] = core->state.rotor_cmd[3] = 0.0f;
+    memset(core, 0, sizeof(*core));
+
+    kalman_init(&core->state.kalman, (float[]){0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0});
+    lqr_init(&core->state.controller, 0.2f, 9.81f);
 }
 
 void flight_logic_update(flight_logic_t *core) {
-    static uint32_t ut_0 = 0;
+    static float model_state[12];
+    static float motor_throttle[4];
 
-    // SIM_LOG("|ACCEL|: %f", sqrtf(core->state.accel.x*core->state.accel.x + core->state.accel.y*core->state.accel.y + core->state.accel.z*core->state.accel.z));
+    static uint32_t last_ut = 0;
+    if (last_ut == 0) {
+        last_ut = core->state.ut;
+        return;
+    }
+
+    float dt = (core->state.ut - last_ut) * 0.001f;
+    last_ut = core->state.ut;
+
+    if (dt <= 0.0f || dt > 0.1f) {
+        dt = 0.01f;
+    }
+
+    // navigation
+    kalman_predict(&core->state.kalman, dt, &core->state.accel, &core->state.ang_vel);
+    // kalman_update_accel(&core->state.kalman, &core->state.accel);
+    // kalman_update_baro(&core->state.kalman, &core->state.pressure);
+
+    // SIM_LOG("|ACCEL|^2: %f", core->state.accel.x*core->state.accel.x + core->state.accel.y*core->state.accel.y + core->state.accel.z*core->state.accel.z);
+    // SIM_LOG("PHASE: %d", core->state.phase);
 
     switch (core->state.phase) {
         case PHASE_WAITING:
             if (core->armed) {
-                ut_0 = core->state.ut;
                 core->state.phase = PHASE_FLIGHT;
             }
             break;
 
         case PHASE_FLIGHT:
-            core->state.rotor_cmd[0] = .30f;
-            core->state.rotor_cmd[1] = .30f;
-            core->state.rotor_cmd[2] = .30f;
-            core->state.rotor_cmd[3] = .30f;
-
             if (!core->armed) {
                 core->state.phase = PHASE_AUTO_LAND;
                 break;
             }
 
-            if (core->state.ut - ut_0 > 10000) {
-                core->state.phase = PHASE_AUTO_LAND;
-            }
-            break;
-
         case PHASE_AUTO_LAND:
+            // control
+            kalman_model_state(&core->state.kalman, model_state);
+            lqr_update(&core->state.controller, model_state);
+            lqr_motor_mix(core->state.controller.thrust, core->state.controller.roll_torque, core->state.controller.pitch_torque, core->state.controller.yaw_torque, motor_throttle);
+
+            // command throttle
+            core->state.rotor_cmd[0] = motor_throttle[0];
+            core->state.rotor_cmd[1] = motor_throttle[1];
+            core->state.rotor_cmd[2] = motor_throttle[2];
+            core->state.rotor_cmd[3] = motor_throttle[3];
             break;
     }
 }
