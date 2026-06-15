@@ -73,6 +73,8 @@ class Control:
         self.P = solve_discrete_are(self.Ad, self.Bd, self.Q, self.R)
         self.K = np.linalg.inv(self.R + self.Bd.T @ self.P @ self.Bd) @ (self.Bd.T @ self.P @ self.Ad)
 
+        print("LQR K:", self.K)
+
         self.u_eq = np.array([self.drone.mass * self.g, 0., 0., 0.])
 
     def update(self, current_state, dt, t):

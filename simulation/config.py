@@ -16,6 +16,10 @@ class DroneConfig:
     mass: ClassVar[float] = 0.2
     size: ClassVar[float] = 0.2
 
+class AvionicsConfig:
+    interval: ClassVar[float] = 0.0
+    # interval: ClassVar[float] = 20e-3
+
 class InitialState:
     s0: ClassVar[np.ndarray] = np.zeros(3)
     v0: ClassVar[np.ndarray] = np.zeros(3)

@@ -4,7 +4,7 @@ from simulation.environment.rotor import Rotor
 from simulation.config import SimulationConfig, DroneConfig, RotorConfig, InitialState
 
 from research.navigation.kalman import Kalman
-from research.control.control import Control
+from research.control import Control
 
 import numpy as np
 

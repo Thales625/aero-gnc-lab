@@ -1,7 +1,7 @@
 from simulation.environment.sensors import Accelerometer, Gyroscope
 from simulation.environment.drone import Drone
 from simulation.environment.rotor import Rotor
-from simulation.config import SimulationConfig, DroneConfig, RotorConfig, InitialState
+from simulation.config import SimulationConfig, DroneConfig, AvionicsConfig, RotorConfig, InitialState
 
 from bindings.avionics_wrapper import AvionicsSim
 
@@ -66,8 +66,8 @@ class EmbeddedBackend():
 
         # control
         self.control = Control()
-        self.control.target_state[0] = 2.0
-        self.control.target_state[1] = 2.0
+        self.control.target_state[0] = 0.0
+        self.control.target_state[1] = 0.0
         self.control.target_state[2] = 2.0
 
         # sensors
@@ -75,24 +75,33 @@ class EmbeddedBackend():
         self.gyro = self.drone.add_sensor("gyro", Gyroscope(self.drone.state))
 
         # avionics
-        self.avionics = AvionicsSim()
+        self.avionics = AvionicsSim(AvionicsConfig.interval)
         self.avionics.init()
 
         # init
-        self.avionics.phase = 1
+        self.avionics.armed = 1
 
     def sim_loop(self, t):
         # update simulation
         self.drone.update(SimulationConfig.dt, t)
 
         # update target
-        self.control.target_state[0] = 5. * np.sin(.25*t)
-        self.control.target_state[1] = 5. * np.sin(.5*t)
-        self.control.target_state[2] = 5. * np.cos(t)
+        if self.avionics.state.phase == 1:
+            self.control.target_state[0] = 5. * np.sin(.25*t)
+            # self.control.target_state[1] = 5. * np.sin(.5*t)
+            # self.control.target_state[2] = 5. * np.cos(t)
+
+        # send target to avionics
+        for i, v in enumerate(self.control.target_state):
+            self.avionics.state.controller.target_state[i] = v
 
         # update sensors
         acc_val  = self.accelerometer()
         gyro_val = self.gyro()
+
+        # force navigation - DEBUG
+        # for i, v in enumerate(self.drone.state):
+        #     self.avionics.state.kalman.state[i] = v
 
         # update avionics
         self.avionics.set_sensors(
@@ -108,4 +117,4 @@ class EmbeddedBackend():
 
     @property
     def estimated_state(self):
-        return self.control.target_state
+        return self.avionics.state.kalman.state
