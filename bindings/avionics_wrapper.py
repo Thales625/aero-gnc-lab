@@ -4,7 +4,7 @@ import numpy as np
 import bindings.flight_logic_bindings as _lib
 
 class AvionicsSim:
-    def __init__(self):
+    def __init__(self, interval:float):
         object.__setattr__(self, "_core", _lib.flight_logic_t())
 
         # logger callback
@@ -14,7 +14,7 @@ class AvionicsSim:
         _lib.flight_logic_set_sim_logger(self._cb)
 
         # time
-        self.delay = 40. * 1e-3
+        self.delay = interval # sec
         self._last_t = 0.0
 
     def init(self):
