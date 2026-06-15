@@ -1,4 +1,4 @@
-from simulation.backend.config import SimulationConfig
+from simulation.config import SimulationConfig, StaticSimulationConfig
 
 import argparse
 import numpy as np
@@ -22,38 +22,37 @@ if __name__ == "__main__":
         from simulation.backend.embedded import EmbeddedBackend
         backend = EmbeddedBackend()
 
-    total_time = 10.
-
-    t_arr = np.arange(0, total_time, SimulationConfig.dt)
-    ctrl_arr = [[], [], [], []]
+    t_arr = []
     cmd_arr = [[], [], [], []]
     pos_arr = [[], [], []]
+    est_arr = [[], [], []]
     tgt_arr = [[], [],[]]
+
+    next_time_graph = 0.0
 
     # simulate
     print("[simulation] starting...")
-    for t in t_arr:
-        print(f"[simulation] t: {t:.2f}/{total_time:.2f}s ({t/total_time*100:.1f}%)")
+
+    for t in np.arange(0, StaticSimulationConfig.total_time, SimulationConfig.dt):
+        print(f"[simulation] t: {t:.2f}/{StaticSimulationConfig.total_time:.2f}s ({t/StaticSimulationConfig.total_time*100:.1f}%)")
 
         backend.sim_loop(t)
 
-        # populate graph arrays
-        pos = backend.drone.position
-        # rot = backend.drone.rotation
+        if t > next_time_graph:
+            next_time_graph += StaticSimulationConfig.graph_plot_dt
 
-        for i in range(3):
-            pos_arr[i].append(pos[i])
-            tgt_arr[i].append(backend.control.target_state[i])
+            # populate graph arrays
+            for i in range(3):
+                pos_arr[i].append(backend.drone.position[i])
+                est_arr[i].append(backend.estimated_state[i])
+                tgt_arr[i].append(backend.control.target_state[i])
 
-        ctrl_arr[0].append(backend.control.thrust)
-        ctrl_arr[1].append(backend.control.roll_torque)
-        ctrl_arr[2].append(backend.control.pitch_torque)
-        ctrl_arr[3].append(backend.control.yaw_torque)
+            t_arr.append(t)
 
-        cmd_arr[0].append(backend.drone.rotors[0].control)
-        cmd_arr[1].append(backend.drone.rotors[1].control)
-        cmd_arr[2].append(backend.drone.rotors[2].control)
-        cmd_arr[3].append(backend.drone.rotors[3].control)
+            cmd_arr[0].append(backend.drone.rotors[0].control)
+            cmd_arr[1].append(backend.drone.rotors[1].control)
+            cmd_arr[2].append(backend.drone.rotors[2].control)
+            cmd_arr[3].append(backend.drone.rotors[3].control)
 
     print("[simulation] done!")
 
@@ -66,29 +65,26 @@ if __name__ == "__main__":
     ax_pos.set_title("Position Tracking")
     ax_pos.set_ylabel("Position (m)")
 
-    ax_pos.plot(t_arr, pos_arr[0], 'r-', label="X")
-    ax_pos.plot(t_arr, pos_arr[1], 'g-', label="Y")
-    ax_pos.plot(t_arr, pos_arr[2], 'b-', label="Z")
+    # target
+    ax_pos.plot(t_arr, tgt_arr[0], color="red", linestyle=":", alpha=0.6, label="Target X")
+    ax_pos.plot(t_arr, tgt_arr[1], color="green", linestyle=":", alpha=0.6, label="Target Y")
+    ax_pos.plot(t_arr, tgt_arr[2], color="blue", linestyle=":", alpha=0.6, label="Target Z")
 
-    ax_pos.plot(t_arr, tgt_arr[0], 'r--', alpha=0.5, label="Target X")
-    ax_pos.plot(t_arr, tgt_arr[1], 'g--', alpha=0.5, label="Target Y")
-    ax_pos.plot(t_arr, tgt_arr[2], 'b--', alpha=0.5, label="Target Z")
-    ax_pos.grid()
-    ax_pos.legend()
+    # true position
+    ax_pos.plot(t_arr, pos_arr[0], color="red", linestyle="-", alpha=0.8, label="True X")
+    ax_pos.plot(t_arr, pos_arr[1], color="green", linestyle="-", alpha=0.8, label="True Y")
+    ax_pos.plot(t_arr, pos_arr[2], color="blue", linestyle="-", alpha=0.8, label="True Z")
 
-    # control graph
-    ax_control = fig.add_subplot(gs[1, 0], sharex=ax_pos)
-    ax_control.set_title("Control")
-    ax_control.set_xlabel("Time (s)")
-    ax_control.set_ylabel("[N]")
-    ax_control.plot(t_arr, ctrl_arr[0], 'r-', label="Thrust")
-    ax_control.plot(t_arr, ctrl_arr[1], 'g-', label="Roll")
-    ax_control.plot(t_arr, ctrl_arr[2], 'b-', label="Pitch")
-    ax_control.plot(t_arr, ctrl_arr[3], 'orange', label="Yaw")
-    ax_control.grid()
-    ax_control.legend()
+    # estimation position
+    ax_pos.plot(t_arr, est_arr[0], color="red", linestyle="-.", linewidth=2, marker="o", markevery=10, markersize=4, label="Est. X")
+    ax_pos.plot(t_arr, est_arr[1], color="green", linestyle="-.", linewidth=2, marker="s", markevery=10, markersize=4, label="Est. Y")
+    ax_pos.plot(t_arr, est_arr[2], color="blue", linestyle="-.", linewidth=2, marker="^", markevery=10, markersize=4, label="Est. Z")
 
-    ax_command = fig.add_subplot(gs[1, 1], sharex=ax_pos)
+    ax_pos.grid(True, linestyle='--', alpha=0.5)
+    ax_pos.legend(loc="upper left", ncol=3, framealpha=0.9)
+
+    # command graph
+    ax_command = fig.add_subplot(gs[1, :], sharex=ax_pos)
     ax_command.set_title("Rotor Command")
     ax_command.set_xlabel("Time (s)")
     ax_command.set_ylabel("Control Signal")
