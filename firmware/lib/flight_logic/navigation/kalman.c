@@ -2,28 +2,27 @@
 #include "math_helper.h"
 
 #include <string.h>
-#include <math.h>
 
 void kalman_init(kalman_t *kf, const float initial_state[KALMAN_STATE_SIZE]) {
     memcpy(kf->state, initial_state, sizeof(float) * KALMAN_STATE_SIZE);
 
     memset(kf->P, 0, sizeof(kf->P));
     memset(kf->Q, 0, sizeof(kf->Q));
-    for (int i = 0; i < KALMAN_STATE_SIZE; i++) {
-        kf->P[i][i] = 1.0f;
-    }
 
-    kf->P[0][0] = kf->P[1][1] = kf->P[2][2] = 0.001f; // position
-    kf->P[3][3] = kf->P[4][4] = kf->P[5][5] = 0.1f; // velocity
+    // initial error covariance (P)
+    for (int i=0; i<3; i++)   kf->P[i][i] = 1.0f;  // initial position
+    for (int i=3; i<6; i++)   kf->P[i][i] = 1.0f;  // initial velocity
+    for (int i=6; i<10; i++)  kf->P[i][i] = 1e-3f; // initial attitude
+    for (int i=10; i<13; i++) kf->P[i][i] = 1e-2f; // initial gyro bias
 
-    kf->P[6][6]   = kf->P[7][7]   = kf->P[8][8]   = kf->P[9][9] = 0.0001f; // quaternion
-    kf->P[10][10] = kf->P[11][11] = kf->P[12][12]               = 0.01f; // ang. velocity
+    // process noise matrix (Q)
+    for (int i=0; i<3; i++)   kf->Q[i][i] = 1e-4f; // position
+    for (int i=3; i<6; i++)   kf->Q[i][i] = 1e-3f; // velocity (acc noise)
+    for (int i=6; i<10; i++)  kf->Q[i][i] = 1e-5f; // quaternion (gyro noise)
+    for (int i=10; i<13; i++) kf->Q[i][i] = 1e-8f; // bias random walk (very slow)
 
-    kf->Q[0][0] = kf->Q[1][1] = kf->Q[2][2] = 0.0001f; // position
-    kf->Q[3][3] = kf->Q[4][4] = kf->Q[5][5] = 0.001f; // velocity
-
-    kf->Q[6][6] = kf->Q[7][7] = kf->Q[8][8] = kf->Q[9][9] = 0.000001f; // quaternion
-    kf->Q[10][10] = kf->Q[11][11] = kf->Q[12][12] = 0.01f; // ang. velocity
+    // barometer noise
+    kf->R_baro = 10.0f;
 }
 
 void kalman_predict(kalman_t *kf, float dt, const vector3f_t *acc, const vector3f_t *gyro) {
@@ -35,8 +34,7 @@ void kalman_predict(kalman_t *kf, float dt, const vector3f_t *acc, const vector3
     };
 
     vector3f_t acc_world = quaternion_rotate_vector(&q, acc);
-
-    acc_world.z -= 9.80665f; // Earth gravity
+    acc_world.z -= 9.81f; // Earth gravity
 
     // position
     kf->state[0] += kf->state[3] * dt + 0.5f * acc_world.x * dt * dt;
@@ -48,12 +46,12 @@ void kalman_predict(kalman_t *kf, float dt, const vector3f_t *acc, const vector3
     kf->state[4] += acc_world.y * dt;
     kf->state[5] += acc_world.z * dt;
 
-    // quaternion integration
+    // quaternion integration (w/ bias correction)
     quaternion_t gyro_quat = {
         .w = 0.0f,
-        .x = gyro->x,
-        .y = gyro->y,
-        .z = gyro->z
+        .x = gyro->x - kf->state[10],
+        .y = gyro->y - kf->state[11],
+        .z = gyro->z - kf->state[12]
     };
 
     quaternion_t q_dot = quaternion_multiply(&q, &gyro_quat);
@@ -70,39 +68,52 @@ void kalman_predict(kalman_t *kf, float dt, const vector3f_t *acc, const vector3
     kf->state[8] = q.y;
     kf->state[9] = q.z;
 
-    // angular velocity
-    kf->state[10] = gyro->x;
-    kf->state[11] = gyro->y;
-    kf->state[12] = gyro->z;
-
     // covariance prediction
     float F[KALMAN_STATE_SIZE][KALMAN_STATE_SIZE];
+    memset(F, 0, sizeof(F));
     matrix_n_identity(F);
 
     F[0][3] = dt; // x += vx * dt
     F[1][4] = dt; // y += vy * dt
     F[2][5] = dt; // z += vz * dt
 
-    // angular velocity
+    // Jacobian of the quaternion with respect to itself
     F[6][6] = 1.0f;
-    F[6][7] = -0.5f * gyro->x * dt;
-    F[6][8] = -0.5f * gyro->y * dt;
-    F[6][9] = -0.5f * gyro->z * dt;
+    F[6][7] = -0.5f * gyro_quat.x * dt;
+    F[6][8] = -0.5f * gyro_quat.y * dt;
+    F[6][9] = -0.5f * gyro_quat.z * dt;
 
-    F[7][6] = 0.5f * gyro->x * dt;
-    F[7][7] = 1.0f;
-    F[7][8] = 0.5f * gyro->z * dt;
-    F[7][9] = -0.5f * gyro->y * dt;
+    F[7][6] =  0.5f * gyro_quat.x * dt;
+    F[7][7] =  1.0f;
+    F[7][8] =  0.5f * gyro_quat.z * dt;
+    F[7][9] = -0.5f * gyro_quat.y * dt;
 
-    F[8][6] = 0.5f * gyro->y * dt;
-    F[8][7] = -0.5f * gyro->z * dt;
-    F[8][8] = 1.0f;
-    F[8][9] = 0.5f * gyro->x * dt;
+    F[8][6] =  0.5f * gyro_quat.y * dt;
+    F[8][7] = -0.5f * gyro_quat.z * dt;
+    F[8][8] =  1.0f;
+    F[8][9] =  0.5f * gyro_quat.x * dt;
 
-    F[9][6] = 0.5f * gyro->z * dt;
-    F[9][7] = 0.5f * gyro->y * dt;
-    F[9][8] = -0.5f * gyro->x * dt;
-    F[9][9] = 1.0f;
+    F[9][6] =  0.5f * gyro_quat.z * dt;
+    F[9][7] =  0.5f * gyro_quat.y * dt;
+    F[9][8] = -0.5f * gyro_quat.x * dt;
+    F[9][9] =  1.0f;
+
+    // Jacobian of quaternion gyroscope bias
+    F[6][10] = 0.5f * q.x * dt;
+    F[6][11] = 0.5f * q.y * dt;
+    F[6][12] = 0.5f * q.z * dt;
+
+    F[7][10] = -0.5f * q.w * dt;
+    F[7][11] =  0.5f * q.z * dt;
+    F[7][12] = -0.5f * q.y * dt;
+
+    F[8][10] = -0.5f * q.z * dt;
+    F[8][11] = -0.5f * q.w * dt;
+    F[8][12] =  0.5f * q.x * dt;
+
+    F[9][10] =  0.5f * q.y * dt;
+    F[9][11] = -0.5f * q.x * dt;
+    F[9][12] = -0.5f * q.w * dt;
 
     float temp[KALMAN_STATE_SIZE][KALMAN_STATE_SIZE];
 
@@ -126,112 +137,6 @@ void kalman_predict(kalman_t *kf, float dt, const vector3f_t *acc, const vector3
             kf->P[i][j] = pf_t + kf->Q[i][j];
         }
     }
-}
-
-void kalman_update_accel(kalman_t *kf, const vector3f_t *acc_measured) {
-    // smart gating
-    float acc_magnitude = sqrtf(acc_measured->x*acc_measured->x + acc_measured->y*acc_measured->y + acc_measured->z*acc_measured->z);
-
-    float gravity = 9.80665f;
-    float error = fabsf(acc_magnitude - gravity);
-
-    if (error > 0.5f) {
-        return;
-    }
-
-    float R_accel_adaptive = 0.1f + error * 2.0f; // base noise when stationary
-
-    // measurement model
-    float *x = kf->state;
-    for (int axis = 0; axis < 3; axis++) {
-        quaternion_t q = {x[6], x[7], x[8], x[9]};
-
-        float gravity_predicted = 0.0f;
-        float H_axis[KALMAN_STATE_SIZE] = {0};
-
-        if (axis == 0) { // X axis
-            gravity_predicted = 2.0f * (q.x * q.z - q.w * q.y) * gravity;
-            H_axis[6] = -2.0f * q.y * gravity;
-            H_axis[7] =  2.0f * q.z * gravity;
-            H_axis[8] = -2.0f * q.w * gravity;
-            H_axis[9] =  2.0f * q.x * gravity;
-        }
-        else if (axis == 1) { // Y axis
-            gravity_predicted = 2.0f * (q.w * q.x + q.y * q.z) * gravity;
-            H_axis[6] =  2.0f * q.x * gravity;
-            H_axis[7] =  2.0f * q.w * gravity;
-            H_axis[8] =  2.0f * q.z * gravity;
-            H_axis[9] =  2.0f * q.y * gravity;
-        }
-        else { // Z axis
-            gravity_predicted = (q.w * q.w - q.x * q.x - q.y * q.y + q.z * q.z) * gravity;
-            H_axis[6] =  2.0f * q.w * gravity;
-            H_axis[7] = -2.0f * q.x * gravity;
-            H_axis[8] = -2.0f * q.y * gravity;
-            H_axis[9] =  2.0f * q.z * gravity;
-        }
-
-        float meas_val = (axis == 0) ? acc_measured->x : (axis == 1) ? acc_measured->y : acc_measured->z;
-        float innovation = meas_val - gravity_predicted;
-
-        // S_axis = H_axis * P * H_axis^T + R
-        float H_P[KALMAN_STATE_SIZE] = {0};
-        for (int j = 0; j < KALMAN_STATE_SIZE; j++) {
-            for (int k = 0; k < KALMAN_STATE_SIZE; k++) {
-                H_P[j] += H_axis[k] * kf->P[k][j];
-            }
-        }
-
-        float H_P_Ht = 0.0f;
-        for (int k = 0; k < KALMAN_STATE_SIZE; k++) {
-            H_P_Ht += H_P[k] * H_axis[k];
-        }
-
-        float S = H_P_Ht + R_accel_adaptive;
-
-        if (fabsf(S) < 1e-6f) continue;
-
-        // kalman gain: K = P * H_axis^T / S
-        float K[KALMAN_STATE_SIZE];
-        for (int i = 0; i < KALMAN_STATE_SIZE; i++) {
-            float P_Ht = 0.0f;
-            for (int k = 0; k < KALMAN_STATE_SIZE; k++) {
-                P_Ht += kf->P[i][k] * H_axis[k];
-            }
-            K[i] = P_Ht / S;
-        }
-
-        for (int i = 0; i < 6; i++) {
-            K[i] = 0.0f;
-        }
-
-        // update state
-        for (int i = 0; i < KALMAN_STATE_SIZE; i++) {
-            x[i] += K[i] * innovation;
-        }
-
-        // normalize quaternion
-        float q_norm = sqrtf(x[6]*x[6] + x[7]*x[7] + x[8]*x[8] + x[9]*x[9]);
-        if (q_norm > 1e-6f) {
-            x[6] /= q_norm;
-            x[7] /= q_norm;
-            x[8] /= q_norm;
-            x[9] /= q_norm;
-        }
-
-        // P = P - K * (H_axis * P) -> H_P já é H_axis * P
-        for (int i = 0; i < KALMAN_STATE_SIZE; i++) {
-            float ki = K[i];
-            for (int j = 0; j < KALMAN_STATE_SIZE; j++) {
-                kf->P[i][j] -= ki * H_P[j];
-            }
-        }
-    }
-
-    // normalize final quaternion
-    quaternion_t q_final = {x[6], x[7], x[8], x[9]};
-    quaternion_normalize(&q_final);
-    x[6] = q_final.w; x[7] = q_final.x; x[8] = q_final.y; x[9] = q_final.z;
 }
 
 void kalman_update_baro(kalman_t *kf, float baro_altitude) {
@@ -263,16 +168,14 @@ void kalman_update_baro(kalman_t *kf, float baro_altitude) {
     x[9] = q.z;
 
     // update error covariance: P = (I - K*H) * P
-    // equivalent to: P[i][j] -= K[i] * P[2][j]
     for (int i = 0; i < KALMAN_STATE_SIZE; i++) {
-        float ki = K[i];
         for (int j = 0; j < KALMAN_STATE_SIZE; j++) {
-            kf->P[i][j] -= ki * kf->P[2][j];
+            kf->P[i][j] -= K[i] * kf->P[2][j];
         }
     }
 }
 
-void kalman_model_state(const kalman_t *kf, float state[12]) {
+void kalman_model_state(const kalman_t *kf, const vector3f_t *gyro, float state[12]) {
     float roll;
     float pitch;
     float yaw;
@@ -297,7 +200,7 @@ void kalman_model_state(const kalman_t *kf, float state[12]) {
     state[7]  = pitch;
     state[8]  = yaw;
 
-    state[9]  = kf->state[10];
-    state[10] = kf->state[11];
-    state[11] = kf->state[12];
+    state[9]  = gyro->x - kf->state[10];
+    state[10] = gyro->y - kf->state[11];
+    state[11] = gyro->z - kf->state[12];
 }

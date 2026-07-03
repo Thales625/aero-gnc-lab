@@ -4,6 +4,7 @@
 #include "controller.h"
 
 #include <string.h>
+#include <math.h>
 
 #ifdef SIMULATION_BUILD
 #include <stddef.h>
@@ -33,15 +34,16 @@ static const char* TAG = "flight_logic";
 void flight_logic_init(flight_logic_t *core) {
     memset(core, 0, sizeof(*core));
 
-    kalman_init(&core->state.kalman, (float[]){0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0});
+    kalman_init(&core->state.kalman, (float[]){ 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f });
     lqr_init(&core->state.controller, 0.2f, 9.81f);
 }
 
 void flight_logic_update(flight_logic_t *core) {
     static float model_state[12];
     static float motor_throttle[4];
-
     static uint32_t last_ut = 0;
+    static float prev_altitude_baro = 0.0f;
+
     if (last_ut == 0) {
         last_ut = core->state.ut;
         return;
@@ -50,14 +52,12 @@ void flight_logic_update(flight_logic_t *core) {
     float dt = (core->state.ut - last_ut) * 0.001f;
     last_ut = core->state.ut;
 
-    if (dt <= 0.0f || dt > 0.1f) {
-        dt = 0.01f;
-    }
-
     // navigation
     kalman_predict(&core->state.kalman, dt, &core->state.accel, &core->state.ang_vel);
-    // kalman_update_accel(&core->state.kalman, &core->state.accel);
-    // kalman_update_baro(&core->state.kalman, &core->state.pressure);
+    if (core->state.altitude_baro != prev_altitude_baro) {
+        kalman_update_baro(&core->state.kalman, core->state.altitude_baro);
+        prev_altitude_baro = core->state.altitude_baro;
+    }
 
     // SIM_LOG("|ACCEL|^2: %f", core->state.accel.x*core->state.accel.x + core->state.accel.y*core->state.accel.y + core->state.accel.z*core->state.accel.z);
     // SIM_LOG("PHASE: %d", core->state.phase);
@@ -77,7 +77,7 @@ void flight_logic_update(flight_logic_t *core) {
 
         case PHASE_AUTO_LAND:
             // control
-            kalman_model_state(&core->state.kalman, model_state);
+            kalman_model_state(&core->state.kalman, &core->state.ang_vel, model_state);
             lqr_update(&core->state.controller, model_state);
             lqr_motor_mix(core->state.controller.thrust, core->state.controller.roll_torque, core->state.controller.pitch_torque, core->state.controller.yaw_torque, motor_throttle);
 

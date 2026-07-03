@@ -8,21 +8,16 @@
 typedef void (*sim_log_callback_t)(const char *msg);
 void flight_logic_set_sim_logger(sim_log_callback_t cb);
 void sim_log_internal(const char *fmt, ...);
-
 typedef unsigned int uint32_t;
 typedef signed int int32_t;
 typedef unsigned char uint8_t;
 typedef signed char int8_t;
-
 #ifndef CTYPESGEN
 #define SIM_LOG(fmt, ...) sim_log_internal(fmt, ##__VA_ARGS__)
 #endif
-
 #else
-
 #include <stdbool.h>
 #include <stdint.h>
-
 #define SIM_LOG(...) ((void)0)
 #endif
 
@@ -39,6 +34,7 @@ typedef struct {
     flight_phase_t phase;
     vector3f_t accel;
     vector3f_t ang_vel;
+    float altitude_baro;
 
     // navigation
     kalman_t kalman;
