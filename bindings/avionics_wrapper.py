@@ -25,7 +25,7 @@ class AvionicsSim:
             _lib.flight_logic_update(ctypes.byref(self._core))
             self._last_t = t
 
-    def set_sensors(self, ut, accel_val:np.ndarray, gyro_val:np.ndarray):
+    def set_sensors(self, ut, accel_val:np.ndarray, gyro_val:np.ndarray, baro_val:float):
         self._core.state.ut = int(ut)
         self._core.state.accel.x = accel_val[0]
         self._core.state.accel.y = accel_val[1]
@@ -33,6 +33,7 @@ class AvionicsSim:
         self._core.state.ang_vel.x = gyro_val[0]
         self._core.state.ang_vel.y = gyro_val[1]
         self._core.state.ang_vel.z = gyro_val[2]
+        self._core.state.altitude_baro = float(baro_val)
 
     def __getattr__(self, name):
         return getattr(self._core, name)
