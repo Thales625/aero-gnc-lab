@@ -1,6 +1,8 @@
 from PyQt6.QtWidgets import QVBoxLayout, QHBoxLayout, QPushButton
 from PyQt6.QtCore import Qt
 
+from logger import Logger
+
 from .base.widget import Widget
 
 from .joystick import JoystickWidget
@@ -55,7 +57,7 @@ class ControllerWidget(Widget):
 
         layout.addStretch()
 
-        # STICKS
+        # sticks
         sticks = QHBoxLayout()
         self.ang_vel_stick = JoystickWidget()
         self.thrust_lever = ThrustLeverWidget()
@@ -68,14 +70,16 @@ class ControllerWidget(Widget):
         sticks.addWidget(self.thrust_lever)
         layout.addLayout(sticks)
 
-        # APPLY LAYOUT
+        # apply layout
         self.setLayout(layout)
 
     def set_arm(self, state):
         if state: # arm
-            self.link.transmit(id=1, param=self.link.TC_MAGIC_BYTES)
+            self.link.transmit(id=self.link.TC_ENUM["TC_ARM"], param=self.link.TC_MAGIC_BYTES)
+            Logger.info("ARM send")
         else: # disarm
-            self.link.transmit(id=0, param=self.link.TC_MAGIC_BYTES)
+            self.link.transmit(id=self.link.TC_ENUM["TC_DISARM"], param=self.link.TC_MAGIC_BYTES)
+            Logger.info("DISARM send")
 
         self.arm_button.setText("ARMED" if state else "DISARMED")
 
@@ -90,10 +94,10 @@ class ControllerWidget(Widget):
 
     def tick(self):
         if self.thrust_dirty:
-            self.link.transmit(id=5, param=self.thrust)
+            self.link.transmit(id=self.link.TC_ENUM["TC_SET_TARGET_THRUST"], param=self.thrust)
             self.thrust_dirty = False
 
         if self.ang_vel_dirty:
-            self.link.transmit(id=2, param=self.target_pitch_vel)
-            self.link.transmit(id=4, param=self.target_yaw_vel)
+            self.link.transmit(id=self.link.TC_ENUM["TC_SET_TARGET_PITCH_VEL"], param=self.target_pitch_vel)
+            self.link.transmit(id=self.link.TC_ENUM["TC_SET_TARGET_YAW_VEL"], param=self.target_yaw_vel)
             self.ang_vel_dirty = False

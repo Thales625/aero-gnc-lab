@@ -7,7 +7,7 @@ from pathlib import Path
 
 from logger import Logger
 
-from telemetry_parser import parse_telemetry_header, parse_telecommand_header, get_define
+from parser import parse_telemetry_header, parse_telecommand_header, get_define
 
 class TelemetryLink:
     def __init__(self, telemetry_queue:queue.Queue, telecommand_queue:queue.Queue):
@@ -31,7 +31,7 @@ class TelemetryLink:
             exit()
 
         try:
-            self.TC_MAGIC_BYTES, self.TC_PACKET_FORMAT, self.TC_PACKET_FIELDS = parse_telecommand_header(header_path)
+            self.TC_MAGIC_BYTES, self.TC_PACKET_FORMAT, self.TC_PACKET_FIELDS, self.TC_ENUM = parse_telecommand_header(header_path)
         except Exception as e:
             Logger.error(f"<Parser> Fatal error processing telecommand header: {e}")
             exit()
@@ -157,5 +157,5 @@ class TelemetryLink:
 
         try:
             self.sock.close()
-        except:
+        except Exception:
             pass
