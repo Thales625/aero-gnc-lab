@@ -131,27 +131,27 @@ static void drone_task(void *arg) {
         {
             if (xQueueReceive(telecommand_queue, &tc_payload, 0) == pdTRUE) {
                 switch (tc_payload.id) {
-                    case 0:
+                    case TC_DISARM:
                         if (tc_payload.param == TELECOMMAND_MAGIC) {
                             flight_logic.armed = 0;
                         }
                         break;
-                    case 1:
+                    case TC_ARM:
                         if (tc_payload.param == TELECOMMAND_MAGIC) {
                             flight_logic.armed = 1;
                         }
                         break;
-                    case 2: // target pitch vel
-                        flight_logic.state.target_ang_vel.x = tc_payload.param/FIXED_POINT_SCALE;
+                    case TC_SET_TARGET_PITCH_VEL: // target pitch vel
+                        flight_logic.state.controller.target_state[10] = tc_payload.param/FIXED_POINT_SCALE;
                         break;
-                    case 3: // target roll vel
-                        flight_logic.state.target_ang_vel.y = tc_payload.param/FIXED_POINT_SCALE;
+                    case TC_SET_TARGET_ROLL_VEL: // target roll vel
+                        flight_logic.state.controller.target_state[9] = tc_payload.param/FIXED_POINT_SCALE;
                         break;
-                    case 4: // target yaw vel
-                        flight_logic.state.target_ang_vel.z = tc_payload.param/FIXED_POINT_SCALE;
+                    case TC_SET_TARGET_YAW_VEL: // target yaw vel
+                        flight_logic.state.controller.target_state[8] = tc_payload.param/FIXED_POINT_SCALE;
                         break;
-                    case 5: // thrust
-                        flight_logic.state.target_thrust = tc_payload.param/FIXED_POINT_SCALE;
+                    case TC_SET_TARGET_THRUST: // thrust
+                        // flight_logic.state.target_thrust = tc_payload.param/FIXED_POINT_SCALE;
                         break;
                     default:
                         break;

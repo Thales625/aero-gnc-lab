@@ -12,6 +12,15 @@
 #define TELECOMMAND_MAGIC 0xDDCCBBAA
 
 // uplink
+typedef enum {
+    TC_DISARM,
+    TC_ARM,
+    TC_SET_TARGET_PITCH_VEL,
+    TC_SET_TARGET_ROLL_VEL,
+    TC_SET_TARGET_YAW_VEL,
+    TC_SET_TARGET_THRUST
+} telecommand_t;
+
 typedef struct __attribute__((packed)) {
     uint16_t id;
     int32_t param;
