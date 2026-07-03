@@ -8,7 +8,7 @@ class Kalman:
     def __init__(self, initial_state:np.ndarray, barometer:Sensor, gps:Sensor):
         self.state_est = initial_state.copy() # [x, y, z, vx, vy, vz, qw, qx, qy, qz, vr, vp, vy]
 
-        self.error_cov = np.eye(13)
+        self.error_cov = np.eye(13) # P
         self.Q = 1.0 * np.eye(13) # model uncertainty
 
         self.R_baro = np.array([50. + barometer.noise**2]) # measurement noise (only z)

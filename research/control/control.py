@@ -68,12 +68,10 @@ class Control:
             ang_vel_cost, ang_vel_cost, ang_vel_cost # angular velocity
         ])
 
-        self.R = np.diag([1., 1., 1., 1.]) * 10.
+        self.R = np.diag([1., 1., 1., 1.]) * 100.
 
         self.P = solve_discrete_are(self.Ad, self.Bd, self.Q, self.R)
         self.K = np.linalg.inv(self.R + self.Bd.T @ self.P @ self.Bd) @ (self.Bd.T @ self.P @ self.Ad)
-
-        print("LQR K:", self.K)
 
         self.u_eq = np.array([self.drone.mass * self.g, 0., 0., 0.])
 
