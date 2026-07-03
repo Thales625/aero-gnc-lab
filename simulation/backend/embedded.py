@@ -1,4 +1,4 @@
-from simulation.environment.sensors import Accelerometer, Gyroscope
+from simulation.environment.sensors import Accelerometer, Gyroscope, Barometer
 from simulation.environment.drone import Drone
 from simulation.environment.rotor import Rotor
 from simulation.config import SimulationConfig, DroneConfig, AvionicsConfig, RotorConfig, InitialState
@@ -29,16 +29,18 @@ class EmbeddedBackend():
             RotorConfig.kt,
             RotorConfig.b,
             RotorConfig.rpm,
-            True,
-            time_constant=RotorConfig.tau
+            RotorConfig.noise,
+            time_constant=RotorConfig.tau,
+            clockwise=True,
         )
         rotor_fl = Rotor(
             np.array([DroneConfig.size, -DroneConfig.size, 0.]),
             RotorConfig.kt,
             RotorConfig.b,
             RotorConfig.rpm,
-            False,
-            time_constant=RotorConfig.tau
+            RotorConfig.noise,
+            time_constant=RotorConfig.tau,
+            clockwise=False,
         )
 
         rotor_br = Rotor(
@@ -46,16 +48,18 @@ class EmbeddedBackend():
             RotorConfig.kt,
             RotorConfig.b,
             RotorConfig.rpm,
-            False,
-            time_constant=RotorConfig.tau
+            RotorConfig.noise,
+            time_constant=RotorConfig.tau,
+            clockwise=False,
         )
         rotor_bl = Rotor(
             np.array([-DroneConfig.size, -DroneConfig.size, 0.]),
             RotorConfig.kt,
             RotorConfig.b,
             RotorConfig.rpm,
-            True,
-            time_constant=RotorConfig.tau
+            RotorConfig.noise,
+            time_constant=RotorConfig.tau,
+            clockwise=True,
         )
 
         self.drone.add_rotor(rotor_fr)
@@ -67,12 +71,13 @@ class EmbeddedBackend():
         # control
         self.control = Control()
         self.control.target_state[0] = 0.0
-        self.control.target_state[1] = 0.0
+        self.control.target_state[1] = 1.0
         self.control.target_state[2] = 2.0
 
         # sensors
         self.accelerometer = self.drone.add_sensor("accelerometer", Accelerometer(self.drone.accel_body_state))
         self.gyro = self.drone.add_sensor("gyro", Gyroscope(self.drone.state))
+        self.baro = self.drone.add_sensor("baro", Barometer(self.drone.state))
 
         # avionics
         self.avionics = AvionicsSim(AvionicsConfig.interval)
@@ -86,8 +91,8 @@ class EmbeddedBackend():
         self.drone.update(SimulationConfig.dt, t)
 
         # update target
-        if self.avionics.state.phase == 1:
-            self.control.target_state[0] = 5. * np.sin(.25*t)
+        # if self.avionics.state.phase == 1:
+            # self.control.target_state[0] = 5. * np.sin(.25*t)
             # self.control.target_state[1] = 5. * np.sin(.5*t)
             # self.control.target_state[2] = 5. * np.cos(t)
 
@@ -98,6 +103,7 @@ class EmbeddedBackend():
         # update sensors
         acc_val  = self.accelerometer()
         gyro_val = self.gyro()
+        baro_val = self.baro()
 
         # force navigation - DEBUG
         # for i, v in enumerate(self.drone.state):
@@ -107,7 +113,8 @@ class EmbeddedBackend():
         self.avionics.set_sensors(
             ut=t*1000, # ms
             accel_val=acc_val,
-            gyro_val=gyro_val
+            gyro_val=gyro_val,
+            baro_val=baro_val[0]
         )
         self.avionics.update(t)
 

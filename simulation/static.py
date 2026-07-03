@@ -34,11 +34,11 @@ if __name__ == "__main__":
     print("[simulation] starting...")
 
     for t in np.arange(0, StaticSimulationConfig.total_time, SimulationConfig.dt):
-        print(f"[simulation] t: {t:.2f}/{StaticSimulationConfig.total_time:.2f}s ({t/StaticSimulationConfig.total_time*100:.1f}%)")
-
         backend.sim_loop(t)
 
         if t > next_time_graph:
+            print(f"[simulation] {t:.2f}/{StaticSimulationConfig.total_time:.2f}s ({t/StaticSimulationConfig.total_time*100:.1f}%)")
+
             next_time_graph += StaticSimulationConfig.graph_plot_dt
 
             # populate graph arrays

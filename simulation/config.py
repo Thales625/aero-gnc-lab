@@ -4,25 +4,25 @@ import numpy as np
 from utils.quaternion import quaternion_from_euler
 
 class SimulationConfig:
-    dt: ClassVar[float] = 5e-3
-    # dt: ClassVar[float] = 100e-6
+    dt: ClassVar[float] = 0.1e-3
 
 class StaticSimulationConfig:
-    total_time: ClassVar[float] = 5.0
-    graph_plot_dt: ClassVar[float] = 10e-3
+    total_time:    ClassVar[float] = 10.0
+    graph_plot_dt: ClassVar[float] = 5e-3
+
+class AvionicsConfig:
+    interval: ClassVar[float] = 10e-3
 
 class RotorConfig:
-    kt:  ClassVar[float] = 1e-6
-    b:   ClassVar[float] = 2e-8
-    rpm: ClassVar[float] = 20e3
-    tau: ClassVar[float] = 50e-3
+    kt:    ClassVar[float] = 1e-6
+    b:     ClassVar[float] = 2e-8
+    rpm:   ClassVar[float] = 20e3
+    tau:   ClassVar[float] = 50e-3
+    noise: ClassVar[float] = 1e-3
 
 class DroneConfig:
     mass: ClassVar[float] = 0.2
     size: ClassVar[float] = 0.2
-
-class AvionicsConfig:
-    interval: ClassVar[float] = 20e-3
 
 class InitialState:
     s0: ClassVar[np.ndarray] = np.zeros(3)

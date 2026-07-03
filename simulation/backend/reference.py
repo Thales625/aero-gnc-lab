@@ -21,16 +21,18 @@ class ReferenceBackend():
             RotorConfig.kt,
             RotorConfig.b,
             RotorConfig.rpm,
-            True,
-            time_constant=RotorConfig.tau
+            RotorConfig.noise,
+            time_constant=RotorConfig.tau,
+            clockwise=True,
         )
         rotor_fl = Rotor(
             np.array([DroneConfig.size, -DroneConfig.size, 0.]),
             RotorConfig.kt,
             RotorConfig.b,
             RotorConfig.rpm,
-            False,
-            time_constant=RotorConfig.tau
+            RotorConfig.noise,
+            time_constant=RotorConfig.tau,
+            clockwise=False,
         )
 
         rotor_br = Rotor(
@@ -38,16 +40,18 @@ class ReferenceBackend():
             RotorConfig.kt,
             RotorConfig.b,
             RotorConfig.rpm,
-            False,
-            time_constant=RotorConfig.tau
+            RotorConfig.noise,
+            time_constant=RotorConfig.tau,
+            clockwise=False,
         )
         rotor_bl = Rotor(
             np.array([-DroneConfig.size, -DroneConfig.size, 0.]),
             RotorConfig.kt,
             RotorConfig.b,
             RotorConfig.rpm,
-            True,
-            time_constant=RotorConfig.tau
+            RotorConfig.noise,
+            time_constant=RotorConfig.tau,
+            clockwise=True,
         )
 
         self.drone.add_rotor(rotor_fr)
@@ -67,8 +71,8 @@ class ReferenceBackend():
 
         # control
         self.control = Control(SimulationConfig.dt, self.drone)
-        self.control.target_state[0] = 2.0
-        self.control.target_state[1] = 2.0
+        self.control.target_state[0] = 0.0
+        self.control.target_state[1] = 1.0
         self.control.target_state[2] = 2.0
 
     def sim_loop(self, t):
@@ -76,20 +80,22 @@ class ReferenceBackend():
         self.drone.update(SimulationConfig.dt, t)
 
         # guidance
-        self.control.target_state[0] = 5. * np.sin(.25*t)
-        self.control.target_state[1] = 5. * np.sin(.5*t)
-        self.control.target_state[2] = 5. * np.cos(t)
+        # self.control.target_state[0] = 5. * np.sin(.25*t)
+        # self.control.target_state[1] = 5. * np.sin(.5*t)
+        # self.control.target_state[2] = 5. * np.cos(t)
 
         # navigation
         acc_val  = self.accelerometer()
         gyro_val = self.gyro()
-        baro_val = self.baro() if self.baro.data_ready else None
-        gps_val  = self.gps() if self.gps.data_ready else None
+        # baro_val = self.baro() if self.baro.data_ready else None
+        # gps_val  = self.gps() if self.gps.data_ready else None
+        baro_val = None
+        gps_val = None
 
         self.kalman.update(SimulationConfig.dt, acc_val, gyro_val, baro_val, gps_val)
 
         # control
-        # self.control.update(self.drone.model_state, SimulationConfig.dt, t)
+        # self.control.update(self.drone.model_state, SimulationConfig.dt, t) # perfect navigation
         self.control.update(self.kalman.model_state, SimulationConfig.dt, t)
 
     @property
