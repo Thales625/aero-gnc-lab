@@ -13,12 +13,13 @@ typedef signed int int32_t;
 typedef unsigned char uint8_t;
 typedef signed char int8_t;
 #ifndef CTYPESGEN
-#define SIM_LOG(fmt, ...) sim_log_internal(fmt, ##__VA_ARGS__)
+#define LOG(fmt, ...) sim_log_internal(fmt, ##__VA_ARGS__)
 #endif
 #else
+#include "esp_log.h"
 #include <stdbool.h>
 #include <stdint.h>
-#define SIM_LOG(...) ((void)0)
+#define LOG(fmt, ...) ESP_LOGI("flight_logic", fmt, ##__VA_ARGS__)
 #endif
 
 #include "math_helper.h"

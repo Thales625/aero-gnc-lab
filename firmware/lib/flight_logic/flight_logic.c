@@ -4,7 +4,6 @@
 #include "controller.h"
 
 #include <string.h>
-#include <math.h>
 
 #ifdef SIMULATION_BUILD
 #include <stddef.h>
@@ -26,9 +25,6 @@ void sim_log_internal(const char *fmt, ...) {
 
     sim_log_cb(buffer);
 }
-#else
-#include "esp_log.h"
-static const char* TAG = "flight_logic";
 #endif
 
 void flight_logic_init(flight_logic_t *core) {
@@ -42,7 +38,7 @@ void flight_logic_update(flight_logic_t *core) {
     static float model_state[12];
     static float motor_throttle[4];
     static uint32_t last_ut = 0;
-    static float prev_altitude_baro = 0.0f;
+    // static float prev_altitude_baro = 0.0f;
 
     if (last_ut == 0) {
         last_ut = core->state.ut;
@@ -54,13 +50,16 @@ void flight_logic_update(flight_logic_t *core) {
 
     // navigation
     kalman_predict(&core->state.kalman, dt, &core->state.accel, &core->state.ang_vel);
+    kalman_update_accel(&core->state.kalman, &core->state.accel);
+    /*
     if (core->state.altitude_baro != prev_altitude_baro) {
         kalman_update_baro(&core->state.kalman, core->state.altitude_baro);
         prev_altitude_baro = core->state.altitude_baro;
     }
+    */
 
-    // SIM_LOG("|ACCEL|^2: %f", core->state.accel.x*core->state.accel.x + core->state.accel.y*core->state.accel.y + core->state.accel.z*core->state.accel.z);
-    // SIM_LOG("PHASE: %d", core->state.phase);
+    // LOG("|ACCEL|^2: %f", core->state.accel.x*core->state.accel.x + core->state.accel.y*core->state.accel.y + core->state.accel.z*core->state.accel.z);
+    // LOG("PHASE: %d", core->state.phase);
 
     switch (core->state.phase) {
         case PHASE_WAITING:
@@ -74,8 +73,6 @@ void flight_logic_update(flight_logic_t *core) {
                 core->state.phase = PHASE_AUTO_LAND;
                 break;
             }
-
-        case PHASE_AUTO_LAND:
             // control
             kalman_model_state(&core->state.kalman, &core->state.ang_vel, model_state);
             lqr_update(&core->state.controller, model_state);
@@ -86,6 +83,17 @@ void flight_logic_update(flight_logic_t *core) {
             core->state.rotor_cmd[1] = motor_throttle[1];
             core->state.rotor_cmd[2] = motor_throttle[2];
             core->state.rotor_cmd[3] = motor_throttle[3];
+            break;
+
+        case PHASE_AUTO_LAND:
+            // command throttle
+            core->state.rotor_cmd[0] = 0.0f;
+            core->state.rotor_cmd[1] = 0.0f;
+            core->state.rotor_cmd[2] = 0.0f;
+            core->state.rotor_cmd[3] = 0.0f;
+            break;
+
+        default:
             break;
     }
 }
