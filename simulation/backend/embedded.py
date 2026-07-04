@@ -71,8 +71,8 @@ class EmbeddedBackend():
         # control
         self.control = Control()
         self.control.target_state[0] = 0.0
-        self.control.target_state[1] = 1.0
-        self.control.target_state[2] = 2.0
+        self.control.target_state[1] = 0.0
+        self.control.target_state[2] = 1.0
 
         # sensors
         self.accelerometer = self.drone.add_sensor("accelerometer", Accelerometer(self.drone.accel_body_state))

@@ -1,7 +1,8 @@
 import numpy as np
 
 class Earth:
-    gravity = np.array([0., 0., -9.81])
+    gravity = np.array([0., 0., -9.80665])
+    g = np.linalg.norm(gravity)
 
     @staticmethod
     def density(position:np.ndarray) -> float:

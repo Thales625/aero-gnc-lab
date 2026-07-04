@@ -49,13 +49,11 @@ class Drone:
 
             # linear
             thrust_world = rotate_vector(rot, self._thrust_body)
-            drag_force = (-self.k_linear_drag*Earth.density(pos)*np.linalg.norm(vel))*vel
+            drag_force_world = (-self.k_linear_drag*Earth.density(pos)*np.linalg.norm(vel))*vel
 
-            accel = (thrust_world + drag_force) / mass
+            accel = Earth.gravity + (thrust_world + drag_force_world) / mass
 
             self.accel_body_state[:] = rotate_vector(quaternion_conjugate(rot), accel)
-
-            accel += Earth.gravity
 
             # angular
             omega_quat = np.array([0., ang_vel[0], ang_vel[1], ang_vel[2]])

@@ -1,5 +1,7 @@
 import numpy as np
 
+from .earth import Earth
+
 class Sensor:
     C = np.array([])
 
@@ -31,13 +33,18 @@ class Sensor:
 
 class Accelerometer(Sensor):
     C = np.array([
-       #[ax, ay, az]
-        [1., 0., 0.], # ax
-        [0., 1., 0.], # ay
-        [0., 0., 1.], # az
+        #[ax, ay, az]
+        [1./Earth.g, 0., 0.], # ax
+        [0., 1./Earth.g, 0.], # ay
+        [0., 0., 1./Earth.g], # az
     ])
 
-    def __init__(self, accel_state:np.ndarray, interval=1e-3, noise=0.03):
+    # override
+    def get_output(self):
+        output = self.C @ (self.state - Earth.gravity)
+        return output + np.random.normal(0, self.noise, len(output))
+
+    def __init__(self, accel_state:np.ndarray, interval=1e-3, noise=1e-3):
         super().__init__(accel_state, interval, noise)
 
 class Gyroscope(Sensor):
