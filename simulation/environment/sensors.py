@@ -58,6 +58,15 @@ class Gyroscope(Sensor):
     def __init__(self, state:np.ndarray, interval=1e-3, noise=0.01):
         super().__init__(state, interval, noise)
 
+class Barometer(Sensor):
+    C = np.array([
+       #[x,  y,  z,  vx, vy, vz, qw, qx, qy, qz, vr, vp, vy]
+        [0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.] # z
+    ])
+
+    def __init__(self, state:np.ndarray, interval=0.02, noise=0.2):
+        super().__init__(state, interval, noise)
+
 class Magnetometer(Sensor):
     # override
     def get_output(self):
@@ -82,16 +91,6 @@ class GPS(Sensor):
     def __init__(self, state:np.ndarray, interval=1.0, noise=2.5):
         super().__init__(state, interval, noise)
 
-class Barometer(Sensor):
-    C = np.array([
-       #[x,  y,  z,  vx, vy, vz, qw, qx, qy, qz, vr, vp, vy]
-        [0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.] # z
-    ])
-
-    def __init__(self, state:np.ndarray, interval=0.02, noise=0.2):
-        super().__init__(state, interval, noise)
-
-
 if __name__ == '__main__':
     from utils.quaternion import quaternion_from_euler
 
@@ -100,7 +99,6 @@ if __name__ == '__main__':
     Q0 = quaternion_from_euler(0., 0., 0., True)
     W0 = np.array([0., 0., 0.])
 
-    # state = np.array([*S0, *V0, *Q0, *W0])
     state = np.hstack([S0, V0, Q0, W0])
     accel_state = np.array([0., 0., 0.])
 

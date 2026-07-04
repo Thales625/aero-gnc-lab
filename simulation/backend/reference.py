@@ -1,7 +1,7 @@
 from simulation.environment.sensors import Accelerometer, Gyroscope, GPS, Barometer
 from simulation.environment.drone import Drone
 from simulation.environment.rotor import Rotor
-from simulation.config import SimulationConfig, DroneConfig, RotorConfig, InitialState
+from simulation.config import SimulationConfig, DroneConfig, RotorConfig, InitialState, SensorsConfig
 
 from research.navigation.kalman import Kalman
 from research.control import Control
@@ -61,10 +61,10 @@ class ReferenceBackend():
         self.drone.add_rotor(rotor_bl)
 
         # sensors
-        self.accelerometer = self.drone.add_sensor("accelerometer", Accelerometer(self.drone.accel_body_state))
-        self.gyro = self.drone.add_sensor("gyro", Gyroscope(self.drone.state))
+        self.accelerometer = self.drone.add_sensor("accelerometer", Accelerometer(self.drone.accel_body_state, interval=SensorsConfig.acc_interval, noise=SensorsConfig.acc_noise))
+        self.gyro = self.drone.add_sensor("gyro", Gyroscope(self.drone.state, interval=SensorsConfig.gyro_interval, noise=SensorsConfig.gyro_noise))
+        self.baro = self.drone.add_sensor("baro", Barometer(self.drone.state, interval=SensorsConfig.baro_interval, noise=SensorsConfig.baro_noise))
         self.gps = self.drone.add_sensor("gps", GPS(self.drone.state, noise=0.2))
-        self.baro = self.drone.add_sensor("baro", Barometer(self.drone.state))
 
         # navigation
         self.kalman = Kalman(self.drone.state, self.baro, self.gps)

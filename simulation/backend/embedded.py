@@ -1,7 +1,7 @@
 from simulation.environment.sensors import Accelerometer, Gyroscope, Barometer
 from simulation.environment.drone import Drone
 from simulation.environment.rotor import Rotor
-from simulation.config import SimulationConfig, DroneConfig, AvionicsConfig, RotorConfig, InitialState
+from simulation.config import SimulationConfig, DroneConfig, AvionicsConfig, RotorConfig, InitialState, SensorsConfig
 
 from bindings.avionics_wrapper import AvionicsSim
 
@@ -75,9 +75,9 @@ class EmbeddedBackend():
         self.control.target_state[2] = 1.0
 
         # sensors
-        self.accelerometer = self.drone.add_sensor("accelerometer", Accelerometer(self.drone.accel_body_state))
-        self.gyro = self.drone.add_sensor("gyro", Gyroscope(self.drone.state))
-        self.baro = self.drone.add_sensor("baro", Barometer(self.drone.state))
+        self.accelerometer = self.drone.add_sensor("accelerometer", Accelerometer(self.drone.accel_body_state, interval=SensorsConfig.acc_interval, noise=SensorsConfig.acc_noise))
+        self.gyro = self.drone.add_sensor("gyro", Gyroscope(self.drone.state, interval=SensorsConfig.gyro_interval, noise=SensorsConfig.gyro_noise))
+        self.baro = self.drone.add_sensor("baro", Barometer(self.drone.state, interval=SensorsConfig.baro_interval, noise=SensorsConfig.baro_noise))
 
         # avionics
         self.avionics = AvionicsSim(AvionicsConfig.interval)
