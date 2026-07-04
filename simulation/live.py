@@ -26,11 +26,11 @@ if __name__ == "__main__":
         from simulation.backend.embedded import EmbeddedBackend
         backend = EmbeddedBackend()
 
-    # control graph
+    # control plot
     fig = plt.figure(figsize=(17, 9))
     gs = fig.add_gridspec(2, 2)
 
-    # 3D graph
+    # 3D plot
     ax = fig.add_subplot(gs[:, 0], projection="3d")
     ax.set_title("3D View")
 
@@ -50,7 +50,7 @@ if __name__ == "__main__":
     axis_y, = ax.plot([], [], [], "g-", lw=2, label="right (y)")
     axis_z, = ax.plot([], [], [], "b-", lw=2, label="up (z)")
 
-    # position tracking graph
+    # position plot
     ax_pos = fig.add_subplot(gs[0, 1])
     ax_pos.set_title("Position Tracking")
     ax_pos.set_ylabel("Position (m)")
@@ -80,7 +80,7 @@ if __name__ == "__main__":
 
     ax.legend()
 
-    # control graph
+    # control plot
     ax_control = fig.add_subplot(gs[1, 1])
     ax_control.set_title("Rotor Controls")
     ax_control.set_xlabel("Time (s)")
@@ -216,7 +216,7 @@ if __name__ == "__main__":
         # lock camera roll
         ax.view_init(elev=ax.elev, azim=ax.azim)
 
-        # update control graph
+        # update control plot
         for i in range(4):
             ctrl_arr[i].append(backend.drone.rotors[i].control)
             line_controls[i].set_data(t_arr, ctrl_arr[i])
