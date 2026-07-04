@@ -65,6 +65,15 @@ if __name__ == "__main__":
             interval=GRAPH_INTERVAL
         )
     )
+    position_widget = window.register_widget(
+        GraphWidget(
+            "Position",
+            window.store,
+            "ut", ["position_x", "position_y", "position_z"],
+            min_y=-10, max_y=10,
+            interval=GRAPH_INTERVAL
+        )
+    )
 
     target_ang_vel_widget = window.register_widget(
         GraphWidget(
@@ -93,6 +102,7 @@ if __name__ == "__main__":
 
     dock_accel = window.add_dock(accel_widget)
     dock_gyro = window.add_dock(gyro_widget)
+    dock_position = window.add_dock(position_widget)
     dock_target_ang_vel = window.add_dock(target_ang_vel_widget, visible=False, floating=True)
     dock_target_thrust = window.add_dock(target_thrust_widget, visible=False, floating=True)
 
@@ -101,6 +111,7 @@ if __name__ == "__main__":
     window.splitDockWidget(dock_accel, dock_controller, Qt.Orientation.Horizontal)
 
     window.splitDockWidget(dock_accel, dock_gyro, Qt.Orientation.Vertical)
+    window.splitDockWidget(dock_gyro, dock_position, Qt.Orientation.Vertical)
     window.splitDockWidget(dock_controller, dock_controller_debugger, Qt.Orientation.Vertical)
 
     window.resizeDocks(
