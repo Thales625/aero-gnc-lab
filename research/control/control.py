@@ -75,7 +75,7 @@ class Control:
 
         self.u_eq = np.array([self.drone.mass * self.g, 0., 0., 0.])
 
-    def update(self, current_state, dt, t):
+    def update(self, dt, current_state, t):
         # [x, y, z, x', y', z', r, p, y, r', p', y']^T
         error = self.target_state - current_state
 
