@@ -80,9 +80,9 @@ if __name__ == "__main__":
     ax_pos.plot(t_arr, true_state_arr[2], color="blue", linestyle="-", alpha=0.8, label="True Z")
 
     # estimated
-    ax_pos.plot(t_arr, est_state_arr[0], color="red", linestyle="-.", linewidth=2, marker="o", markevery=10, markersize=4, label="Est. X")
-    ax_pos.plot(t_arr, est_state_arr[1], color="green", linestyle="-.", linewidth=2, marker="s", markevery=10, markersize=4, label="Est. Y")
-    ax_pos.plot(t_arr, est_state_arr[2], color="blue", linestyle="-.", linewidth=2, marker="^", markevery=10, markersize=4, label="Est. Z")
+    ax_pos.plot(t_arr, est_state_arr[0], color="red", linestyle="-.", linewidth=2, label="Est. X")
+    ax_pos.plot(t_arr, est_state_arr[1], color="green", linestyle="-.", linewidth=2, label="Est. Y")
+    ax_pos.plot(t_arr, est_state_arr[2], color="blue", linestyle="-.", linewidth=2, label="Est. Z")
     ax_pos.grid(True, linestyle='--', alpha=0.5)
     ax_pos.legend(loc="upper left", ncol=3, framealpha=0.9)
 
@@ -109,9 +109,9 @@ if __name__ == "__main__":
         pitch_arr.append(np.rad2deg(pitch))
         roll_arr.append(np.rad2deg(roll))
         yaw_arr.append(np.rad2deg(yaw))
-    ax_att.plot(t_arr, pitch_arr, color="red", linestyle="-.", linewidth=2, marker="o", markevery=10, markersize=4, label="Est. Pitch")
-    ax_att.plot(t_arr, roll_arr, color="green", linestyle="-.", linewidth=2, marker="s", markevery=10, markersize=4, label="Est. Roll")
-    ax_att.plot(t_arr, yaw_arr, color="blue", linestyle="-.", linewidth=2, marker="^", markevery=10, markersize=4, label="Est. Yaw")
+    ax_att.plot(t_arr, pitch_arr, color="red", linestyle="-.", linewidth=2, label="Est. Pitch")
+    ax_att.plot(t_arr, roll_arr, color="green", linestyle="-.", linewidth=2, label="Est. Roll")
+    ax_att.plot(t_arr, yaw_arr, color="blue", linestyle="-.", linewidth=2, label="Est. Yaw")
     ax_att.grid(True, linestyle='--', alpha=0.5)
     ax_att.legend(loc="upper left", ncol=2, framealpha=0.9)
 
