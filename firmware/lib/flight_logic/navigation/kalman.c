@@ -161,29 +161,24 @@ void kalman_predict(kalman_t *kf, float dt, const vector3f_t *acc, const vector3
 }
 
 void kalman_update_accel(kalman_t *kf, const vector3f_t *acc_measured) {
-    // 1. Corrige o bias do acelerômetro no sistema de coordenadas do corpo
     vector3f_t acc_corrected = {
         .x = acc_measured->x - kf->acc_bias.x,
         .y = acc_measured->y - kf->acc_bias.y,
         .z = acc_measured->z - kf->acc_bias.z
     };
 
-    // 2. Calcula a magnitude física em g
     float acc_magnitude = sqrtf(acc_corrected.x*acc_corrected.x + acc_corrected.y*acc_corrected.y + acc_corrected.z*acc_corrected.z);
 
-    float gravity = 1.0f; // Padronizado para 1.0g em vez de 9.81m/s^2 para compatibilidade de unidades
+    float gravity = 1.0f;
     float error = fabsf(acc_magnitude - gravity);
 
-    // Smart Gating: Se houver acelerações dinâmicas fortes (ex: curvas ou vibrações > 1.5g ou < 0.5g),
-    // ignora temporariamente o acelerômetro para não distorcer a atitude.
+    // smart gating
     if (error > 0.5f) {
         return;
     }
 
-    // Ruído adaptativo: quanto mais vibração estática, mais o filtro confia no giroscópio
     float R_accel_adaptive = 0.1f + error * 2.0f;
 
-    // Modelo de medição
     float *x = kf->state;
     for (int axis = 0; axis < 3; axis++) {
         quaternion_t q = {x[6], x[7], x[8], x[9]};
@@ -191,21 +186,21 @@ void kalman_update_accel(kalman_t *kf, const vector3f_t *acc_measured) {
         float gravity_predicted = 0.0f;
         float H_axis[KALMAN_STATE_SIZE] = {0};
 
-        if (axis == 0) { // Eixo X
+        if (axis == 0) {
             gravity_predicted = 2.0f * (q.x * q.z - q.w * q.y) * gravity;
             H_axis[6] = -2.0f * q.y * gravity;
             H_axis[7] =  2.0f * q.z * gravity;
             H_axis[8] = -2.0f * q.w * gravity;
             H_axis[9] =  2.0f * q.x * gravity;
         }
-        else if (axis == 1) { // Eixo Y
+        else if (axis == 1) {
             gravity_predicted = 2.0f * (q.w * q.x + q.y * q.z) * gravity;
             H_axis[6] =  2.0f * q.x * gravity;
             H_axis[7] =  2.0f * q.w * gravity;
             H_axis[8] =  2.0f * q.z * gravity;
             H_axis[9] =  2.0f * q.y * gravity;
         }
-        else { // Eixo Z
+        else {
             gravity_predicted = (q.w * q.w - q.x * q.x - q.y * q.y + q.z * q.z) * gravity;
             H_axis[6] =  2.0f * q.w * gravity;
             H_axis[7] = -2.0f * q.x * gravity;
@@ -233,7 +228,7 @@ void kalman_update_accel(kalman_t *kf, const vector3f_t *acc_measured) {
 
         if (fabsf(S) < 1e-6f) continue;
 
-        // Ganho de Kalman: K = P * H_axis^T / S
+        // Kalman gain: K = P * H_axis^T / S
         float K[KALMAN_STATE_SIZE];
         for (int i = 0; i < KALMAN_STATE_SIZE; i++) {
             float P_Ht = 0.0f;
@@ -243,18 +238,17 @@ void kalman_update_accel(kalman_t *kf, const vector3f_t *acc_measured) {
             K[i] = P_Ht / S;
         }
 
-        // Zera o ganho de atualização para posição (0,1,2) e velocidade (3,4,5)
-        // Isso força o acelerômetro a corrigir apenas a ATITUDE e o BIAS do giroscópio
+        // zero update gain for position (0,1,2) and velocity (3,4,5)
+        // this forces the accelerometer to correct only the ATTITUDE and BIAS of the gyroscope
         for (int i = 0; i < 6; i++) {
             K[i] = 0.0f;
         }
 
-        // Atualização de estados (incluindo o quatérnio e o bias do giroscópio)
+        // update state
         for (int i = 0; i < KALMAN_STATE_SIZE; i++) {
             x[i] += K[i] * innovation;
         }
 
-        // Normalização do quatérnio
         float q_norm = sqrtf(x[6]*x[6] + x[7]*x[7] + x[8]*x[8] + x[9]*x[9]);
         if (q_norm > 1e-6f) {
             x[6] /= q_norm;
@@ -263,7 +257,7 @@ void kalman_update_accel(kalman_t *kf, const vector3f_t *acc_measured) {
             x[9] /= q_norm;
         }
 
-        // Atualização da covariância: P = P - K * (H_axis * P)
+        // update covariance: P = P - K * (H_axis * P)
         for (int i = 0; i < KALMAN_STATE_SIZE; i++) {
             float ki = K[i];
             for (int j = 0; j < KALMAN_STATE_SIZE; j++) {
@@ -272,7 +266,6 @@ void kalman_update_accel(kalman_t *kf, const vector3f_t *acc_measured) {
         }
     }
 
-    // Normalização final do quatérnio de atitude
     quaternion_t q_final = {x[6], x[7], x[8], x[9]};
     quaternion_normalize(&q_final);
     x[6] = q_final.w; x[7] = q_final.x; x[8] = q_final.y; x[9] = q_final.z;
