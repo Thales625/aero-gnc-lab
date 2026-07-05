@@ -1,7 +1,7 @@
 from simulation.environment.sensors import Accelerometer, Gyroscope, GPS, Barometer
 from simulation.environment.drone import Drone
 from simulation.environment.rotor import Rotor
-from simulation.config import SimulationConfig, DroneConfig, RotorConfig, InitialState, SensorsConfig
+from simulation.config import SimulationConfig, DroneConfig, RotorConfig, InitialState, SensorsConfig, AvionicsConfig
 
 from research.navigation.kalman import Kalman
 from research.control import Control
@@ -70,10 +70,14 @@ class ReferenceBackend():
         self.kalman = Kalman(self.drone.state, self.baro, self.gps)
 
         # control
-        self.control = Control(SimulationConfig.dt, self.drone)
+        self.control = Control(AvionicsConfig.interval, self.drone)
         self.control.target_state[0] = 0.0
-        self.control.target_state[1] = 1.0
-        self.control.target_state[2] = 2.0
+        self.control.target_state[1] = 0.0
+        self.control.target_state[2] = 1.0
+
+        # avionics
+        self._avionics_timer = 0.0
+        self._control_counter = 0
 
     def sim_loop(self, t):
         # update simulation
@@ -84,19 +88,27 @@ class ReferenceBackend():
         # self.control.target_state[1] = 5. * np.sin(.5*t)
         # self.control.target_state[2] = 5. * np.cos(t)
 
-        # navigation
-        acc_val  = self.accelerometer()
-        gyro_val = self.gyro()
-        # baro_val = self.baro() if self.baro.data_ready else None
-        # gps_val  = self.gps() if self.gps.data_ready else None
-        baro_val = None
-        gps_val = None
+        # avionics
+        if t - self._avionics_timer >= AvionicsConfig.interval:
+            self._avionics_timer = t
 
-        self.kalman.update(SimulationConfig.dt, acc_val, gyro_val, baro_val, gps_val)
+            # navigation
+            acc_val  = self.accelerometer()
+            gyro_val = self.gyro()
+            # baro_val = self.baro() if self.baro.data_ready else None
+            # gps_val  = self.gps() if self.gps.data_ready else None
+            baro_val = None
+            gps_val = None
 
-        # control
-        # self.control.update(self.drone.model_state, SimulationConfig.dt, t) # perfect navigation
-        self.control.update(self.kalman.model_state, SimulationConfig.dt, t)
+            self.kalman.update(AvionicsConfig.interval, acc_val, gyro_val, baro_val, gps_val)
+
+            # control
+            if self._control_counter >= 5:
+                # self.control.update(AvionicsConfig.interval, self.drone.model_state, t) # perfect navigation
+                self.control.update(AvionicsConfig.interval, self.kalman.model_state, t)
+                self._control_counter = 0
+            else:
+                self._control_counter += 1
 
     @property
     def estimated_state(self):
