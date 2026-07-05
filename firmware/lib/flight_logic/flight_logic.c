@@ -5,6 +5,8 @@
 
 #include <string.h>
 
+#define LQR_SAMPLING 5
+
 #ifdef SIMULATION_BUILD
 #include <stddef.h>
 #include <stdio.h>
@@ -37,6 +39,7 @@ void flight_logic_init(flight_logic_t *core) {
 void flight_logic_update(flight_logic_t *core) {
     static float model_state[12];
     static float motor_throttle[4];
+    static uint32_t lqr_counter = 0;
     static uint32_t last_ut = 0;
     // static float prev_altitude_baro = 0.0f;
 
@@ -50,7 +53,7 @@ void flight_logic_update(flight_logic_t *core) {
 
     // navigation
     kalman_predict(&core->state.kalman, dt, &core->state.accel, &core->state.ang_vel);
-    kalman_update_accel(&core->state.kalman, &core->state.accel);
+    // kalman_update_accel(&core->state.kalman, &core->state.accel);
     /*
     if (core->state.altitude_baro != prev_altitude_baro) {
         kalman_update_baro(&core->state.kalman, core->state.altitude_baro);
@@ -73,16 +76,21 @@ void flight_logic_update(flight_logic_t *core) {
                 core->state.phase = PHASE_AUTO_LAND;
                 break;
             }
-            // control
-            kalman_model_state(&core->state.kalman, &core->state.ang_vel, model_state);
-            lqr_update(&core->state.controller, model_state);
-            lqr_motor_mix(core->state.controller.thrust, core->state.controller.roll_torque, core->state.controller.pitch_torque, core->state.controller.yaw_torque, motor_throttle);
 
-            // command throttle
-            core->state.rotor_cmd[0] = motor_throttle[0];
-            core->state.rotor_cmd[1] = motor_throttle[1];
-            core->state.rotor_cmd[2] = motor_throttle[2];
-            core->state.rotor_cmd[3] = motor_throttle[3];
+            // control
+            if (lqr_counter++ >= LQR_SAMPLING){
+                lqr_counter = 0;
+
+                kalman_model_state(&core->state.kalman, &core->state.ang_vel, model_state);
+                lqr_update(&core->state.controller, model_state);
+                lqr_motor_mix(core->state.controller.thrust, core->state.controller.roll_torque, core->state.controller.pitch_torque, core->state.controller.yaw_torque, motor_throttle);
+
+                // command throttle
+                core->state.rotor_cmd[0] = motor_throttle[0];
+                core->state.rotor_cmd[1] = motor_throttle[1];
+                core->state.rotor_cmd[2] = motor_throttle[2];
+                core->state.rotor_cmd[3] = motor_throttle[3];
+            }
             break;
 
         case PHASE_AUTO_LAND:
