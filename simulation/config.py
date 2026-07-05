@@ -4,11 +4,11 @@ import numpy as np
 from utils.quaternion import quaternion_from_euler
 
 class SimulationConfig:
-    dt: ClassVar[float] = 0.1e-3
+    dt: ClassVar[float] = 0.3e-3
 
 class StaticSimulationConfig:
-    total_time:    ClassVar[float] = 3.0
-    plot_dt: ClassVar[float] = 5e-3
+    total_time: ClassVar[float] = 5.0
+    plot_dt:    ClassVar[float] = 5e-3
 
 class AvionicsConfig:
     interval: ClassVar[float] = 2e-3
