@@ -2,6 +2,7 @@ from simulation.environment.sensors import Accelerometer, Gyroscope, Barometer
 from simulation.environment.drone import Drone
 from simulation.environment.rotor import Rotor
 from simulation.config import SimulationConfig, DroneConfig, AvionicsConfig, RotorConfig, InitialState, SensorsConfig
+from simulation.config import target_position
 
 from bindings.avionics_wrapper import AvionicsSim
 
@@ -18,7 +19,7 @@ class Control():
 
 class EmbeddedBackend():
     def __init__(self):
-        self.drone = Drone(DroneConfig.mass)
+        self.drone = Drone(DroneConfig.mass, DroneConfig.moi, DroneConfig.size)
         self.drone.position = InitialState.s0
         self.drone.velocity = InitialState.v0
         self.drone.rotation = InitialState.q0
@@ -70,9 +71,7 @@ class EmbeddedBackend():
 
         # control
         self.control = Control()
-        self.control.target_state[0] = 0.0
-        self.control.target_state[1] = 0.0
-        self.control.target_state[2] = 1.0
+        self.optimal_control = np.zeros(4)
 
         # sensors
         self.accelerometer = self.drone.add_sensor("accelerometer", Accelerometer(self.drone.accel_body_state, interval=SensorsConfig.acc_interval, noise=SensorsConfig.acc_noise))
@@ -91,10 +90,7 @@ class EmbeddedBackend():
         self.drone.update(SimulationConfig.dt, t)
 
         # update target
-        # if self.avionics.state.phase == 1:
-            # self.control.target_state[0] = 5. * np.sin(.25*t)
-            # self.control.target_state[1] = 5. * np.sin(.5*t)
-            # self.control.target_state[2] = 5. * np.cos(t)
+        self.control.target_state[:3] = target_position(t)
 
         # send target to avionics
         for i, v in enumerate(self.control.target_state):
@@ -117,6 +113,12 @@ class EmbeddedBackend():
             baro_val=baro_val[0]
         )
         self.avionics.update(t)
+
+        # capture control input
+        self.optimal_control[0] = self.avionics.state.controller.thrust
+        self.optimal_control[1] = self.avionics.state.controller.roll_torque
+        self.optimal_control[2] = self.avionics.state.controller.pitch_torque
+        self.optimal_control[3] = self.avionics.state.controller.yaw_torque
 
         # apply control
         for i, cmd in enumerate(self.avionics.state.rotor_cmd):

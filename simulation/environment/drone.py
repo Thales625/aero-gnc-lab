@@ -6,8 +6,10 @@ from .sensors import Sensor
 from .earth import Earth
 from .solver import RK4
 
+from simulation.config import RotorConfig
+
 class Drone:
-    def __init__(self, mass) -> None:
+    def __init__(self, mass:float, moi:np.ndarray, size:float):
         self.state = np.array([
             0., 0., 0., # position | Vec3
             0., 0., 0., # velocity | Vec3
@@ -19,18 +21,13 @@ class Drone:
         self.accel_body_state = np.array([0., 0., 0.])
 
         self.mass = mass
+        self.moi = moi
+        self.size = size
         self.rotors = []
         self.sensors = dict()
 
-        # moment of inertia
-        width = 0.2
-        ixx = 0.5 * mass * (width**2)
-        iyy = 0.5 * mass * (width**2)
-        izz = mass * (width**2)
-        self.moi = np.array([ixx, iyy, izz])
-
         # drag
-        self.k_linear_drag = 0.4 * (width**2)
+        self.k_linear_drag = 0.4 * (self.size**2)
         self.k_rot_drag = 0.01
 
         # aux variables
@@ -126,6 +123,35 @@ class Drone:
         self.sensors[name] = sensor
         return sensor
 
+    def apply_control_input(self, u:np.ndarray):
+        thrust, roll_torque, pitch_torque, yaw_torque = u
+
+        # command
+        for i, force in enumerate(self.MMA(thrust, roll_torque, pitch_torque, yaw_torque)):
+            self.rotors[i].control = self.force_to_throttle(force, self.rotors[i])
+
+    # motor mixing algorithm (without priority)
+    def MMA(self, thrust:float, roll_torque:float, pitch_torque:float, yaw_torque:float) -> list[float]:
+        delta_roll = roll_torque / (4 * self.size)
+        delta_pitch = pitch_torque / (4 * self.size)
+        delta_yaw = yaw_torque / (4 * RotorConfig.b_kt_ratio)
+
+        thrust /= 4.0
+
+        f_fr = thrust - delta_pitch + delta_yaw + delta_roll
+        f_fl = thrust - delta_pitch - delta_yaw - delta_roll
+        f_br = thrust + delta_pitch - delta_yaw + delta_roll
+        f_bl = thrust + delta_pitch + delta_yaw - delta_roll
+
+        return [f_fr, f_fl, f_br, f_bl]
+
+    def force_to_throttle(self, force:float, rotor:Rotor) -> float:
+        max_thrust = rotor.kt * (rotor.max_ang_vel**2)
+
+        f_clip = np.clip(force, 0.0, max_thrust)
+
+        return np.sqrt(f_clip / max_thrust)
+
     @property
     def model_state(self) -> np.ndarray:
         # [x, y, z, x', y', z', r, p, y, r', p', y']
@@ -170,13 +196,14 @@ class Drone:
 if __name__ == "__main__":
     from .rotor import Rotor
     from .sensors import Accelerometer, Gyroscope, GPS, Barometer
+    from simulation.config import DroneConfig, RotorConfig
 
     S0 = np.array([0., 0., 0.])
     V0 = np.array([0., 0., 0.,])
     Q0 = np.array([1., 0., 0., 0.])
     W0 = np.array([0., 0., 0.])
 
-    quadcopter = Drone(1.0)
+    quadcopter = Drone(DroneConfig.mass, DroneConfig.moi, DroneConfig.size)
     quadcopter.position = S0
     quadcopter.velocity = S0
 
@@ -222,7 +249,7 @@ if __name__ == "__main__":
         t = i*dt
         quadcopter.update(dt, t)
 
-        # print(quadcopter.accel_body, quadcopter.sensors["accelerometer"](t))
-        # print(quadcopter.angular_velocity, quadcopter.sensors["gyro"](t))
-        # print(quadcopter.position, quadcopter.sensors["gps"](t))
-        # print(quadcopter.position[2], quadcopter.sensors["baro"](t))
+        # print(quadcopter.accel_body_state, quadcopter.sensors["accelerometer"])
+        # print(quadcopter.angular_velocity, quadcopter.sensors["gyro"])
+        # print(quadcopter.position, quadcopter.sensors["gps"])
+        # print(quadcopter.position[2], quadcopter.sensors["baro"])

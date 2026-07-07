@@ -1,16 +1,18 @@
 from simulation.environment.sensors import Accelerometer, Gyroscope, GPS, Barometer
 from simulation.environment.drone import Drone
 from simulation.environment.rotor import Rotor
-from simulation.config import SimulationConfig, DroneConfig, RotorConfig, InitialState, SensorsConfig, AvionicsConfig
-
+from simulation.environment.earth import Earth
 from research.navigation.kalman import Kalman
-from research.control import Control
+from research.model import LinearizedDrone
+from research.control import LQR, MPC
+from simulation.config import SimulationConfig, DroneConfig, RotorConfig, InitialState, SensorsConfig, AvionicsConfig
+from simulation.config import target_position
 
 import numpy as np
 
 class ReferenceBackend():
     def __init__(self):
-        self.drone = Drone(DroneConfig.mass)
+        self.drone = Drone(DroneConfig.mass, DroneConfig.moi, DroneConfig.size)
         self.drone.position = InitialState.s0
         self.drone.velocity = InitialState.v0
         self.drone.rotation = InitialState.q0
@@ -70,10 +72,11 @@ class ReferenceBackend():
         self.kalman = Kalman(self.drone.state, self.baro, self.gps)
 
         # control
-        self.control = Control(AvionicsConfig.interval, self.drone)
-        self.control.target_state[0] = 0.0
-        self.control.target_state[1] = 0.0
-        self.control.target_state[2] = 1.0
+        model = LinearizedDrone(DroneConfig.mass, Earth.g, DroneConfig.moi, AvionicsConfig.control_sampling*AvionicsConfig.interval)
+
+        self.control = MPC(DroneConfig.weight, self.drone.available_thrust, self.drone.available_torque, model.Ad, model.Bd, 15, 2) # type: ignore
+        # self.control = LQR(DroneConfig.weight, model.Ad, model.Bd) # type: ignore
+        self.optimal_control = np.zeros(4)
 
         # avionics
         self._avionics_timer = 0.0
@@ -83,10 +86,8 @@ class ReferenceBackend():
         # update simulation
         self.drone.update(SimulationConfig.dt, t)
 
-        # guidance
-        # self.control.target_state[0] = 5. * np.sin(.25*t)
-        # self.control.target_state[1] = 5. * np.sin(.5*t)
-        # self.control.target_state[2] = 5. * np.cos(t)
+        # update target
+        self.control.target_state[:3] = target_position(t)
 
         # avionics
         if t - self._avionics_timer >= AvionicsConfig.interval:
@@ -97,18 +98,19 @@ class ReferenceBackend():
             gyro_val = self.gyro()
             # baro_val = self.baro() if self.baro.data_ready else None
             # gps_val  = self.gps() if self.gps.data_ready else None
-            baro_val = None
-            gps_val = None
 
-            self.kalman.update(AvionicsConfig.interval, acc_val, gyro_val, baro_val, gps_val)
+            self.kalman.update(AvionicsConfig.interval, acc_val, gyro_val, None, None)
+            # self.kalman.update(AvionicsConfig.interval, acc_val, gyro_val, baro_val, gps_val)
 
             # control
-            if self._control_counter >= 5:
-                # self.control.update(AvionicsConfig.interval, self.drone.model_state, t) # perfect navigation
-                self.control.update(AvionicsConfig.interval, self.kalman.model_state, t)
+            self._control_counter += 1
+            if self._control_counter >= AvionicsConfig.control_sampling:
                 self._control_counter = 0
-            else:
-                self._control_counter += 1
+
+                self.optimal_control = self.control.compute_control_input(self.drone.model_state) # ideal navigation
+                # self.optimal_control = self.control.compute_control_input(self.kalman.model_state) # kalman estimation
+
+                self.drone.apply_control_input(self.optimal_control)
 
     @property
     def estimated_state(self):
