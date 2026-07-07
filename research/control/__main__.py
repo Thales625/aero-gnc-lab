@@ -1,10 +1,12 @@
-from .control import Control
-
 if __name__ == "__main__":
-    from simulation.environment.drone import Drone
-    from simulation.config import DroneConfig, AvionicsConfig
+    from .lqr import LQR
 
-    control = Control(AvionicsConfig.interval, Drone(DroneConfig.mass))
+    from simulation.config import DroneConfig, AvionicsConfig
+    from simulation.environment.earth import Earth
+    from research.model import LinearizedDrone
+
+    model = LinearizedDrone(DroneConfig.mass, Earth.g, DroneConfig.moi, AvionicsConfig.interval)
+    control = LQR(DroneConfig.weight, model.Ad, model.Bd) # type: ignore
 
     print("---LQR K Matrix---")
     print("const float K[4][12] = {")
