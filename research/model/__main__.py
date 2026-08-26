@@ -10,7 +10,7 @@ if __name__ == "__main__":
     dt = 0.1
 
     model = LinearizedDrone(DroneConfig.mass, Earth.g, DroneConfig.moi, dt)
-    control = LQR(DroneConfig.weight, model.Ad, model.Bd)
+    control = LQR(DroneConfig.weight, model.Ad, model.Bd) # type: ignore
 
     t_max = 10.0
     n_steps = int(t_max / dt)

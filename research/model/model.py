@@ -7,9 +7,9 @@ A MATRIX
 d(x)/dt :   0 0 0   1  0  0      0  0  0   0  0  0
 d(y)/dt :   0 0 0   0  1  0      0  0  0   0  0  0
 d(z)/dt :   0 0 0   0  0  1      0  0  0   0  0  0
-d(vx)/dt:   0 0 0   0  0  0      0  g  0   0  0  0
-d(vy)/dt:   0 0 0   0  0  0     -g  0  0   0  0  0
-d(vz)/dt:   0 0 0   0  0  0      0  0  0   0  0  0
+d(x')/dt:   0 0 0   0  0  0      0  g  0   0  0  0
+d(y')/dt:   0 0 0   0  0  0     -g  0  0   0  0  0
+d(z')/dt:   0 0 0   0  0  0      0  0  0   0  0  0
 
 d(r)/dt :   0 0 0   0  0  0      0  0  0   1  0  0
 d(p)/dt :   0 0 0   0  0  0      0  0  0   0  1  0
@@ -26,9 +26,9 @@ B MATRIX
 d(x)/dt :   0      0    0    0
 d(y)/dt :   0      0    0    0
 d(z)/dt :   0      0    0    0
-d(vx)/dt:   0      0    0    0
-d(vy)/dt:   0      0    0    0
-d(vz)/dt:   1/mass 0    0    0
+d(x')/dt:   0      0    0    0
+d(y')/dt:   0      0    0    0
+d(z')/dt:   1/mass 0    0    0
 
 d(r)/dt :   0      0    0    0
 d(p)/dt :   0      0    0    0
@@ -39,7 +39,7 @@ d(y')/dt:   0      0    0    1/Iz
 """
 
 class LinearizedDrone:
-    def __init__(self, mass:float, g:float, moi:np.ndarray, dt:float):
+    def __init__(self, mass:float, g:float, moi:np.ndarray, dt:float=1.0):
         Ixx, Iyy, Izz = moi
 
         # [x, y, z, x', y', z', r, p, y, r', p', y']^T
@@ -66,9 +66,9 @@ class LinearizedDrone:
 
         self.Bc[5, 0]  = 1.0 / mass # d(z')/dt = F / m
 
-        self.Bc[9, 1]  = 1.0 / Ixx # d(r)/dt = Tr / Ixx
-        self.Bc[10, 2] = 1.0 / Iyy # d(p)/dt = Tp / Iyy
-        self.Bc[11, 3] = 1.0 / Izz # d(y)/dt = Ty / Izz
+        self.Bc[9, 1]  = 1.0 / Ixx # d(r')/dt = Tr / Ixx
+        self.Bc[10, 2] = 1.0 / Iyy # d(p')/dt = Tp / Iyy
+        self.Bc[11, 3] = 1.0 / Izz # d(y')/dt = Ty / Izz
 
         self.C = np.eye(12)
         self.D = np.zeros((12, 4))
