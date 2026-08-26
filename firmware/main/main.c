@@ -6,21 +6,41 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "driver/gpio.h"
+#include "driver/ledc.h"
+#include <stdint.h>
 
 // wi-fi
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_netif.h"
-#include "kalman.h"
 #include "nvs_flash.h"
 #include "lwip/sockets.h"
 
+// libs
+#include "kalman.h"
 #include "math_helper.h"
 #include "flight_logic.h"
 #include "tmtc.h"
 
+// components
 #include "mpu6050.h"
-#include <stdint.h>
+
+#define MOTOR_PWM_FREQ 10000
+#define MOTOR_PWM_RESOLUTION LEDC_TIMER_8_BIT
+#define MOTOR_PWM_MAX 255
+
+#define MOTOR_PWM_TIMER LEDC_TIMER_0
+#define MOTOR_PWM_MODE  LEDC_LOW_SPEED_MODE
+
+#define MOTOR_1_CHANNEL LEDC_CHANNEL_0
+#define MOTOR_2_CHANNEL LEDC_CHANNEL_1
+#define MOTOR_3_CHANNEL LEDC_CHANNEL_2
+#define MOTOR_4_CHANNEL LEDC_CHANNEL_3
+
+#define MOTOR_1 GPIO_NUM_5
+#define MOTOR_2 GPIO_NUM_6
+#define MOTOR_3 GPIO_NUM_3
+#define MOTOR_4 GPIO_NUM_4
 
 #define LED_BLUE_PIN  GPIO_NUM_7
 #define LED_RED_PIN   GPIO_NUM_8
@@ -36,31 +56,41 @@
 
 #define TELEMETRY_SAMPLING 5
 
-#define DEBUG
+// #define DEBUG
 
 static const char* TAG = "drone";
 
-static const TickType_t drone_interval = pdMS_TO_TICKS(5); // 5ms = 200Hz
+static const TickType_t drone_interval = pdMS_TO_TICKS(10); // 5ms = 200Hz
 
 static mpu6050_dev_t mpu_dev = { 0 };
 
 static QueueHandle_t telemetry_queue;
 static QueueHandle_t telecommand_queue;
 
-static void blink(uint32_t duration, bool red, bool green, bool blue) {
-    gpio_set_level(LED_BLUE_PIN, blue);
+static void blink(uint32_t duration, uint32_t red, uint32_t green, uint32_t blue) {
     gpio_set_level(LED_RED_PIN, red);
+    gpio_set_level(LED_BLUE_PIN, blue);
     gpio_set_level(LED_GREEN_PIN, green);
     vTaskDelay(pdMS_TO_TICKS(duration));
-    gpio_set_level(LED_BLUE_PIN, 0);
     gpio_set_level(LED_RED_PIN, 0);
+    gpio_set_level(LED_BLUE_PIN, 0);
     gpio_set_level(LED_GREEN_PIN, 0);
 }
 
 static void drone_abort(uint32_t code) {
+    // turn-off motors
+    ledc_set_duty(MOTOR_PWM_MODE, MOTOR_1_CHANNEL, 0);
+    ledc_set_duty(MOTOR_PWM_MODE, MOTOR_2_CHANNEL, 0);
+    ledc_set_duty(MOTOR_PWM_MODE, MOTOR_3_CHANNEL, 0);
+    ledc_set_duty(MOTOR_PWM_MODE, MOTOR_4_CHANNEL, 0);
+    ledc_update_duty(MOTOR_PWM_MODE, MOTOR_1_CHANNEL);
+    ledc_update_duty(MOTOR_PWM_MODE, MOTOR_2_CHANNEL);
+    ledc_update_duty(MOTOR_PWM_MODE, MOTOR_3_CHANNEL);
+    ledc_update_duty(MOTOR_PWM_MODE, MOTOR_4_CHANNEL);
+
     // set safe state
-    gpio_set_level(LED_BLUE_PIN, 0);
     gpio_set_level(LED_RED_PIN, 0);
+    gpio_set_level(LED_BLUE_PIN, 0);
     gpio_set_level(LED_GREEN_PIN, 0);
 
     // log
@@ -74,6 +104,60 @@ static void drone_abort(uint32_t code) {
         }
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
+}
+
+static esp_err_t motor_init(void) {
+    gpio_config_t motor_pin_cfg = {
+        .pin_bit_mask = (1ULL << MOTOR_1) | (1ULL << MOTOR_2) | (1ULL << MOTOR_3) | (1ULL << MOTOR_4),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_down_en = GPIO_PULLDOWN_ENABLE,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+    };
+    gpio_config(&motor_pin_cfg);
+    gpio_set_level(MOTOR_1, 0);
+    gpio_set_level(MOTOR_2, 0);
+    gpio_set_level(MOTOR_3, 0);
+    gpio_set_level(MOTOR_4, 0);
+
+    ledc_timer_config_t timer_config = {
+        .speed_mode       = MOTOR_PWM_MODE,
+        .timer_num        = MOTOR_PWM_TIMER,
+        .duty_resolution  = MOTOR_PWM_RESOLUTION,
+        .freq_hz          = MOTOR_PWM_FREQ,
+        .clk_cfg          = LEDC_AUTO_CLK,
+    };
+
+    if (ledc_timer_config(&timer_config) != ESP_OK) return ESP_FAIL;
+
+    const int motor_gpio[] = {
+        MOTOR_1,
+        MOTOR_2,
+        MOTOR_3,
+        MOTOR_4
+    };
+
+    const ledc_channel_t motor_channel[] = {
+        MOTOR_1_CHANNEL,
+        MOTOR_2_CHANNEL,
+        MOTOR_3_CHANNEL,
+        MOTOR_4_CHANNEL
+    };
+
+    for (int i=0; i<4; i++) {
+        ledc_channel_config_t channel_config = {
+            .gpio_num       = motor_gpio[i],
+            .speed_mode     = MOTOR_PWM_MODE,
+            .channel        = motor_channel[i],
+            .intr_type      = LEDC_INTR_DISABLE,
+            .timer_sel      = MOTOR_PWM_TIMER,
+            .duty           = 0,
+            .hpoint         = 0,
+        };
+
+        if (ledc_channel_config(&channel_config) != ESP_OK) return ESP_FAIL;
+    }
+
+    return ESP_OK;
 }
 
 static void wifi_init_softap(void) {
@@ -101,6 +185,8 @@ static void wifi_init_softap(void) {
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
+
+    esp_wifi_set_max_tx_power(48); // 12 dBm
 
     ESP_LOGI(TAG, "Wi-Fi AP initialized. SSID:%s password:%s IP: 192.168.4.1", DRONE_WIFI_SSID, DRONE_WIFI_PASS);
 }
@@ -141,8 +227,6 @@ static void drone_task(void *arg) {
         float inv_samples = 1.0f / (float)samples;
         vector3f_t acc_mean = vector3f_scale(&acc_sum, inv_samples);
         vector3f_t gyro_mean = vector3f_scale(&gyro_sum, inv_samples);
-        // vector3f_t acc_mean = {acc_sum.x * inv_samples, acc_sum.y * inv_samples, acc_sum.z * inv_samples};
-        // vector3f_t gyro_mean = {gyro_sum.x * inv_samples, gyro_sum.y * inv_samples, gyro_sum.z * inv_samples};
 
         kalman_static_calibrate(&flight_logic.state.kalman, &acc_mean, &gyro_mean);
     }
@@ -158,7 +242,7 @@ static void drone_task(void *arg) {
         // MPU6050: read data
         if (mpu6050_get_motion(&mpu_dev, &flight_logic.state.accel, &flight_logic.state.ang_vel) != ESP_OK) {
             ESP_LOGE(TAG, "MPU6050: read failed");
-            drone_abort(4); // TODO: auto-land
+            // drone_abort(5); // TODO: auto-land
         }
 
         // log values
@@ -179,16 +263,16 @@ static void drone_task(void *arg) {
                         }
                         break;
                     case TC_SET_TARGET_PITCH_VEL: // target pitch vel
-                        flight_logic.state.controller.target_state[10] = tc_payload.param/FIXED_POINT_SCALE;
+                        // flight_logic.state.controller.target_state[10] = tc_payload.param/FIXED_POINT_SCALE;
                         break;
                     case TC_SET_TARGET_ROLL_VEL: // target roll vel
-                        flight_logic.state.controller.target_state[9] = tc_payload.param/FIXED_POINT_SCALE;
+                        // flight_logic.state.controller.target_state[9] = tc_payload.param/FIXED_POINT_SCALE;
                         break;
                     case TC_SET_TARGET_YAW_VEL: // target yaw vel
-                        flight_logic.state.controller.target_state[8] = tc_payload.param/FIXED_POINT_SCALE;
+                        // flight_logic.state.controller.target_state[8] = tc_payload.param/FIXED_POINT_SCALE;
                         break;
                     case TC_SET_TARGET_THRUST: // thrust
-                        // flight_logic.state.target_thrust = tc_payload.param/FIXED_POINT_SCALE;
+                        flight_logic.state.controller.thrust = tc_payload.param/FIXED_POINT_SCALE;
                         break;
                     default:
                         break;
@@ -201,6 +285,32 @@ static void drone_task(void *arg) {
             flight_logic_update(&flight_logic);
         }
 
+        // apply motor values
+        {
+            // clamp
+            if (flight_logic.state.rotor_cmd[0] < 0.0f) flight_logic.state.rotor_cmd[0] = 0.0f;
+            if (flight_logic.state.rotor_cmd[0] > 1.0f) flight_logic.state.rotor_cmd[0] = 1.0f;
+
+            if (flight_logic.state.rotor_cmd[1] < 0.0f) flight_logic.state.rotor_cmd[1] = 0.0f;
+            if (flight_logic.state.rotor_cmd[1] > 1.0f) flight_logic.state.rotor_cmd[1] = 1.0f;
+
+            if (flight_logic.state.rotor_cmd[2] < 0.0f) flight_logic.state.rotor_cmd[2] = 0.0f;
+            if (flight_logic.state.rotor_cmd[2] > 1.0f) flight_logic.state.rotor_cmd[2] = 1.0f;
+
+            if (flight_logic.state.rotor_cmd[3] < 0.0f) flight_logic.state.rotor_cmd[3] = 0.0f;
+            if (flight_logic.state.rotor_cmd[3] > 1.0f) flight_logic.state.rotor_cmd[3] = 1.0f;
+
+            ledc_set_duty(MOTOR_PWM_MODE, MOTOR_1_CHANNEL, (uint32_t)(flight_logic.state.rotor_cmd[0] * MOTOR_PWM_MAX));
+            ledc_set_duty(MOTOR_PWM_MODE, MOTOR_2_CHANNEL, (uint32_t)(flight_logic.state.rotor_cmd[1] * MOTOR_PWM_MAX));
+            ledc_set_duty(MOTOR_PWM_MODE, MOTOR_3_CHANNEL, (uint32_t)(flight_logic.state.rotor_cmd[2] * MOTOR_PWM_MAX));
+            ledc_set_duty(MOTOR_PWM_MODE, MOTOR_4_CHANNEL, (uint32_t)(flight_logic.state.rotor_cmd[3] * MOTOR_PWM_MAX));
+
+            ledc_update_duty(MOTOR_PWM_MODE, MOTOR_1_CHANNEL);
+            ledc_update_duty(MOTOR_PWM_MODE, MOTOR_2_CHANNEL);
+            ledc_update_duty(MOTOR_PWM_MODE, MOTOR_3_CHANNEL);
+            ledc_update_duty(MOTOR_PWM_MODE, MOTOR_4_CHANNEL);
+        }
+
         // populate telemetry
         if (tm_counter++ >= TELEMETRY_SAMPLING) {
             tm_counter = 0;
@@ -209,6 +319,25 @@ static void drone_task(void *arg) {
                 .x = flight_logic.state.kalman.state[0],
                 .y = flight_logic.state.kalman.state[1],
                 .z = flight_logic.state.kalman.state[2]
+            };
+
+            // ORIENTATION
+            float roll;
+            float pitch;
+            float yaw;
+
+            quaternion_t quat;
+            quat.w = flight_logic.state.kalman.state[6];
+            quat.x = flight_logic.state.kalman.state[7];
+            quat.y = flight_logic.state.kalman.state[8];
+            quat.z = flight_logic.state.kalman.state[9];
+
+            quaternion_to_euler(&quat, &roll, &pitch, &yaw);
+
+            vector3f_t ang = {
+                .x = roll,
+                .y = pitch,
+                .z = yaw
             };
 
             vector3f_t target_ang_vel = {
@@ -220,6 +349,7 @@ static void drone_task(void *arg) {
             tm_payload.ut = (uint32_t)(esp_timer_get_time() / 1000ULL);
             tm_payload.accel = flight_logic.state.accel;
             tm_payload.ang_vel = flight_logic.state.ang_vel;
+            tm_payload.ang = ang;
             tm_payload.position = pos;
             tm_payload.phase = (uint8_t)flight_logic.state.phase;
 
@@ -350,32 +480,41 @@ void app_main(void) {
     // GPIO configuration
     {
         gpio_config_t out_conf = {
-            .pin_bit_mask = (1ULL << LED_BLUE_PIN) |
-                            (1ULL << LED_RED_PIN) |
-                            (1ULL << LED_GREEN_PIN),
+            .pin_bit_mask = (1ULL << LED_RED_PIN) |
+                            (1ULL << LED_GREEN_PIN) |
+                            (1ULL << LED_BLUE_PIN),
             .mode = GPIO_MODE_OUTPUT,
             .pull_up_en = GPIO_PULLUP_DISABLE,
             .pull_down_en = GPIO_PULLDOWN_DISABLE,
             .intr_type = GPIO_INTR_DISABLE
         };
 
-        if(gpio_config(&out_conf) != ESP_OK) {
+        if (gpio_config(&out_conf) != ESP_OK) {
             ESP_LOGE(TAG, "GPIO failed to init");
             drone_abort(1);
         }
         ESP_LOGI(TAG, "GPIO initialized");
 
         // set default value
-        gpio_set_level(LED_BLUE_PIN, 0);
         gpio_set_level(LED_RED_PIN, 0);
         gpio_set_level(LED_GREEN_PIN, 0);
+        gpio_set_level(LED_BLUE_PIN, 0);
+    }
+
+    // Motor PWM init
+    {
+        if (motor_init() == ESP_OK) {
+            ESP_LOGI(TAG, "Motor PWM initialized");
+        } else {
+            drone_abort(2);
+        }
     }
 
     // I2C initialization
     {
         if (i2cdev_init() != ESP_OK) {
             ESP_LOGE(TAG, "I2C failed to init");
-            drone_abort(2);
+            drone_abort(3);
         }
         ESP_LOGI(TAG, "I2C initialized");
         vTaskDelay(pdMS_TO_TICKS(100));
@@ -393,7 +532,7 @@ void app_main(void) {
         vTaskDelay(pdMS_TO_TICKS(200));
         if (mpu6050_init(&mpu_dev) || mpu6050_set_full_scale_gyro_range(&mpu_dev, MPU6050_GYRO_RANGE_250) || mpu6050_set_full_scale_accel_range(&mpu_dev, MPU6050_ACCEL_RANGE_4) || mpu6050_set_dlpf_mode(&mpu_dev, MPU6050_DLPF_3)) {
             ESP_LOGE(TAG, "MPU6050 failed to init");
-            drone_abort(3);
+            drone_abort(4);
         }
         ESP_LOGI(TAG, "MPU6050 initialized");
     }

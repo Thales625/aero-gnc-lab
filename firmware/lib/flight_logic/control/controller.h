@@ -6,7 +6,6 @@ typedef struct {
     float gravity;
 
     float K[4][12];
-
     float target_state[12]; // x, y, z, vx, vy, vz, roll, pitch, yaw, roll_rate, pitch_rate, yaw_rate
 
     float thrust;

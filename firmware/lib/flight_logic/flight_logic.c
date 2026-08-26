@@ -66,6 +66,11 @@ void flight_logic_update(flight_logic_t *core) {
 
     switch (core->state.phase) {
         case PHASE_WAITING:
+            // command throttle
+            core->state.rotor_cmd[0] = 0.0f;
+            core->state.rotor_cmd[1] = 0.0f;
+            core->state.rotor_cmd[2] = 0.0f;
+            core->state.rotor_cmd[3] = 0.0f;
             if (core->armed) {
                 core->state.phase = PHASE_FLIGHT;
             }
@@ -73,7 +78,7 @@ void flight_logic_update(flight_logic_t *core) {
 
         case PHASE_FLIGHT:
             if (!core->armed) {
-                core->state.phase = PHASE_AUTO_LAND;
+                core->state.phase = PHASE_WAITING;
                 break;
             }
 

@@ -40,7 +40,7 @@ typedef struct __attribute__((packed)) {
     uint8_t phase;
     vector3f_t accel;
     vector3f_t ang_vel;
-
+    vector3f_t ang;
     vector3f_t position;
 
     float target_thrust;
