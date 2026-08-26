@@ -1,4 +1,4 @@
-from simulation.config import SimulationConfig
+from simulation.config import SimulationConfig, LiveSimulationConfig
 
 from utils.quaternion import rotate_vector
 
@@ -125,7 +125,7 @@ if __name__ == "__main__":
         global t
 
         # execute N physics updates
-        for _ in range(10):
+        for _ in range(LiveSimulationConfig.steps_per_frame):
             backend.sim_loop(t)
 
             t += SimulationConfig.dt
@@ -229,7 +229,7 @@ if __name__ == "__main__":
     fig.canvas.mpl_connect("key_press_event", on_key)
     fig.canvas.mpl_connect("scroll_event", on_scroll)
 
-    ani = FuncAnimation(fig, update, interval=SimulationConfig.dt*1000, blit=False, cache_frame_data=False)
+    ani = FuncAnimation(fig, update, interval=1000.*SimulationConfig.dt*LiveSimulationConfig.steps_per_frame, blit=False, cache_frame_data=False)
 
     plt.tight_layout()
     plt.show()

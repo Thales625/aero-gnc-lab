@@ -76,22 +76,22 @@ if __name__ == "__main__":
     ax_pos.set_ylabel("Position (m)")
 
     # target
-    ax_pos.plot(t_arr, tgt_state_arr[0], color="red", linestyle=":", alpha=0.6, label="Target X")
+    ax_pos.plot(t_arr, tgt_state_arr[0], color="red",   linestyle=":", alpha=0.6, label="Target X")
     ax_pos.plot(t_arr, tgt_state_arr[1], color="green", linestyle=":", alpha=0.6, label="Target Y")
-    ax_pos.plot(t_arr, tgt_state_arr[2], color="blue", linestyle=":", alpha=0.6, label="Target Z")
+    ax_pos.plot(t_arr, tgt_state_arr[2], color="blue",  linestyle=":", alpha=0.6, label="Target Z")
 
     # true
-    ax_pos.plot(t_arr, true_state_arr[0], color="red", linestyle="-", alpha=0.8, label="True X")
+    ax_pos.plot(t_arr, true_state_arr[0], color="red",   linestyle="-", alpha=0.8, label="True X")
     ax_pos.plot(t_arr, true_state_arr[1], color="green", linestyle="-", alpha=0.8, label="True Y")
-    ax_pos.plot(t_arr, true_state_arr[2], color="blue", linestyle="-", alpha=0.8, label="True Z")
+    ax_pos.plot(t_arr, true_state_arr[2], color="blue",  linestyle="-", alpha=0.8, label="True Z")
 
     # estimated
     if not ignore_estimation:
-        ax_pos.plot(t_arr, est_state_arr[0], color="red", linestyle="-.", linewidth=2, label="Est. X")
+        ax_pos.plot(t_arr, est_state_arr[0], color="red",   linestyle="-.", linewidth=2, label="Est. X")
         ax_pos.plot(t_arr, est_state_arr[1], color="green", linestyle="-.", linewidth=2, label="Est. Y")
-        ax_pos.plot(t_arr, est_state_arr[2], color="blue", linestyle="-.", linewidth=2, label="Est. Z")
+        ax_pos.plot(t_arr, est_state_arr[2], color="blue",  linestyle="-.", linewidth=2, label="Est. Z")
     ax_pos.grid(True, linestyle="--", alpha=0.5)
-    ax_pos.legend(loc="upper left", ncol=2 if ignore_estimation else 3, framealpha=0.9)
+    ax_pos.legend(ncol=2 if ignore_estimation else 3, framealpha=0.9)
 
     # --- attitude plot ---
     ax_att = fig.add_subplot(gs[0, 1], sharex=ax_pos)
@@ -105,9 +105,9 @@ if __name__ == "__main__":
         pitch_arr.append(np.rad2deg(pitch))
         roll_arr.append(np.rad2deg(roll))
         yaw_arr.append(np.rad2deg(yaw))
-    ax_att.plot(t_arr, pitch_arr, color="red", linestyle="-", alpha=0.8, label=r"True $\phi$")
+    ax_att.plot(t_arr, pitch_arr, color="red",  linestyle="-", alpha=0.8, label=r"True $\phi$")
     ax_att.plot(t_arr, roll_arr, color="green", linestyle="-", alpha=0.8, label=r"True $\theta$")
-    ax_att.plot(t_arr, yaw_arr, color="blue", linestyle="-", alpha=0.8, label=r"True $\psi$")
+    ax_att.plot(t_arr, yaw_arr, color="blue",   linestyle="-", alpha=0.8, label=r"True $\psi$")
 
     # estimated
     if not ignore_estimation:
@@ -117,11 +117,11 @@ if __name__ == "__main__":
             pitch_arr.append(np.rad2deg(pitch))
             roll_arr.append(np.rad2deg(roll))
             yaw_arr.append(np.rad2deg(yaw))
-        ax_att.plot(t_arr, pitch_arr, color="red", linestyle="-.", linewidth=2, label=r"Est. $\phi$")
-        ax_att.plot(t_arr, roll_arr, color="green", linestyle="-.", linewidth=2, label=r"Est. $\theta$")
-        ax_att.plot(t_arr, yaw_arr, color="blue", linestyle="-.", linewidth=2, label=r"Est. $\psi$")
+        ax_att.plot(t_arr, pitch_arr, color="red",   linestyle="-.", linewidth=2, label=r"Est. $\phi$")
+        ax_att.plot(t_arr, roll_arr,  color="green", linestyle="-.", linewidth=2, label=r"Est. $\theta$")
+        ax_att.plot(t_arr, yaw_arr,   color="blue",  linestyle="-.", linewidth=2, label=r"Est. $\psi$")
     ax_att.grid(True, linestyle="--", alpha=0.5)
-    ax_att.legend(loc="upper left", ncol=1 if ignore_estimation else 2, framealpha=0.9)
+    ax_att.legend(ncol=1 if ignore_estimation else 2, framealpha=0.9)
 
     # --- control input plot ---
     ax_ctrl_input = fig.add_subplot(gs[1, 0], sharex=ax_pos)
@@ -129,11 +129,11 @@ if __name__ == "__main__":
     ax_ctrl_input.set_xlabel("Time (s)")
     ax_ctrl_input.set_ylabel("Force (N) | Torque (N·m)")
     ax_ctrl_input.plot(t_arr, ctrl_input_arr[0], "orange", label=r"$\text{Thrust}$")
-    ax_ctrl_input.plot(t_arr, ctrl_input_arr[1], "red", label=r"$\tau_{\text{roll}}$")
-    ax_ctrl_input.plot(t_arr, ctrl_input_arr[2], "green", label=r"$\tau_{\text{pitch}}$")
-    ax_ctrl_input.plot(t_arr, ctrl_input_arr[3], "blue", label=r"$\tau_{\text{yaw}}$")
+    ax_ctrl_input.plot(t_arr, ctrl_input_arr[1], "red",    label=r"$\tau_{\text{roll}}$")
+    ax_ctrl_input.plot(t_arr, ctrl_input_arr[2], "green",  label=r"$\tau_{\text{pitch}}$")
+    ax_ctrl_input.plot(t_arr, ctrl_input_arr[3], "blue",   label=r"$\tau_{\text{yaw}}$")
     ax_ctrl_input.grid(True, linestyle="--", alpha=0.5)
-    ax_ctrl_input.legend(loc="upper left")
+    ax_ctrl_input.legend()
 
     # --- command plot ---
     ax_command = fig.add_subplot(gs[1, 1], sharex=ax_pos)
@@ -141,12 +141,12 @@ if __name__ == "__main__":
     ax_command.set_xlabel("Time (s)")
     ax_command.set_ylabel("Control Signal")
     ax_command.set_ylim(-0.05, 1.05)
-    ax_command.plot(t_arr, cmd_arr[0], "red", label="FR")
-    ax_command.plot(t_arr, cmd_arr[1], "green", label="FL")
-    ax_command.plot(t_arr, cmd_arr[2], "blue", label="BR")
+    ax_command.plot(t_arr, cmd_arr[0], "red",    label="FR")
+    ax_command.plot(t_arr, cmd_arr[1], "green",  label="FL")
+    ax_command.plot(t_arr, cmd_arr[2], "blue",   label="BR")
     ax_command.plot(t_arr, cmd_arr[3], "orange", label="BL")
     ax_command.grid(True, linestyle="--", alpha=0.5)
-    ax_command.legend(loc="upper left", ncol=2)
+    ax_command.legend(ncol=2)
 
     plt.tight_layout()
     plt.show()
