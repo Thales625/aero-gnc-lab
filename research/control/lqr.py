@@ -8,10 +8,10 @@ class LQR:
         self.u_eq = np.array([weight, 0., 0., 0.])
 
         # LQR
-        pos_cost = 10
+        pos_cost = 0.001
         vel_cost = 10
 
-        ang_cost = 10
+        ang_cost = 100
         ang_vel_cost = 10
 
         self.Q = np.diag([

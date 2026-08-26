@@ -4,10 +4,11 @@ from scipy.linalg import solve_discrete_are
 
 class MPC:
     def __init__(self, weight:float, av_thrust:float, av_torque:np.ndarray, Ad:np.ndarray, Bd:np.ndarray, prediction_horizon:int=20, control_horizon:int=5):
-        self.target_state = np.zeros(12)
+        self.target_state = np.zeros(12) # [x, y, z, x', y', z', r, p, y, r', p', y']
 
-        self.u_eq = np.array([weight, 0., 0., 0.])
+        self.u_eq = np.array([weight, 0., 0., 0.]) # [thrust, torque_r, torque_p, torque_y]
 
+        # model
         self.Ad = Ad
         self.Bd = Bd
 
@@ -53,9 +54,6 @@ class MPC:
         self.u_min = np.array([thrust_min - weight, -torque_max[0], -torque_max[1], -torque_max[2]])
         self.u_max = np.array([thrust_max - weight, torque_max[0], torque_max[1], torque_max[2]])
 
-        # maximum inclination allowed to keep linearization valid
-        self.max_angle = np.deg2rad(25)
-
         cost = 0
 
         constraints = []
@@ -80,14 +78,6 @@ class MPC:
                 u_k <= self.u_max
             ]
 
-            # inclination constraint (pitch & roll)
-            constraints += [
-                self.x[6, k] >= -self.max_angle,
-                self.x[6, k] <= self.max_angle,
-                self.x[7, k] >= -self.max_angle,
-                self.x[7, k] <= self.max_angle
-            ]
-
         cost += cp.quad_form(self.x[:, self.Np], self.P) # terminal state cost using the infinite-horizon LQR value function
 
         self.problem = cp.Problem(cp.Minimize(cost), constraints)
@@ -106,5 +96,40 @@ class MPC:
         return self.optimal_control
 
     @property
-    def optimal_control(self):
-        return self.u[:, 0].value + self.u_eq
+    def optimal_control(self) -> np.ndarray:
+        u = self.u[:, 0].value
+        if u is None:
+            return self.u_eq
+        return u + self.u_eq
+
+    @property
+    def simulated_state(self) -> np.ndarray|None:
+        return self.x[:, :].value
+
+    @property
+    def target_position(self) -> np.ndarray:
+        return self.target_state[0:3]
+    @target_position.setter
+    def target_position(self, value:np.ndarray):
+        self.target_state[0:3] = value
+
+    @property
+    def target_velocity(self) -> np.ndarray:
+        return self.target_state[3:6]
+    @target_velocity.setter
+    def target_velocity(self, value:np.ndarray):
+        self.target_state[3:6] = value
+
+    @property
+    def target_attitude(self) -> np.ndarray:
+        return self.target_state[6:9]
+    @target_attitude.setter
+    def target_attitude(self, value:np.ndarray):
+        self.target_state[6:9] = value
+
+    @property
+    def target_attitude_rate(self) -> np.ndarray:
+        return self.target_state[9:12]
+    @target_attitude_rate.setter
+    def target_attitude_rate(self, value:np.ndarray):
+        self.target_state[9:12] = value

@@ -9,7 +9,9 @@ if __name__ == "__main__":
     control = LQR(DroneConfig.weight, model.Ad, model.Bd) # type: ignore
 
     print("---LQR K Matrix---")
-    print("const float K[4][12] = {")
+    N = control.K.shape[0]
+    M = control.K.shape[1]
+    print(f"const float K[{N}][{M}] = " + "{")
     for i, row in enumerate(control.K):
         row_str = ", ".join([f"{val:.8e}f" for val in row])
         comma = "," if i < len(control.K) - 1 else ""
