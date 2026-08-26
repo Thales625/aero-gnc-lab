@@ -80,9 +80,9 @@ class EmbeddedBackend():
 
         # avionics
         self.avionics = AvionicsSim(AvionicsConfig.interval)
-        self.avionics.init()
 
         # init
+        self.avionics.init()
         self.avionics.armed = 1
 
     def sim_loop(self, t):

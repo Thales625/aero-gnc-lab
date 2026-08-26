@@ -16,8 +16,11 @@ class SimulationConfig:
     dt: ClassVar[float] = 0.3e-3
 
 class StaticSimulationConfig:
-    total_time: ClassVar[float] = 5.0
+    total_time: ClassVar[float] = 1.2
     plot_dt:    ClassVar[float] = 5e-3
+
+class LiveSimulationConfig:
+    steps_per_frame: ClassVar[int] = 10
 
 class AvionicsConfig:
     interval: ClassVar[float] = 3e-3

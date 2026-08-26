@@ -38,7 +38,7 @@ class Drone:
         self.available_torque = np.array([0., 0., 0.]) # r, p, y
 
         # solver
-        def dSdt(S, t):
+        def dynamics(S, t):
             pos = S[0:3]
             vel = S[3:6]
             rot = S[6:10]
@@ -56,7 +56,6 @@ class Drone:
             omega_quat = np.array([0., ang_vel[0], ang_vel[1], ang_vel[2]])
             d_rot = 0.5 * quaternion_multiply(rot, omega_quat)
 
-            # drag_torque = -self.k_rot_drag * ang_vel # linear drag
             drag_torque = (-self.k_rot_drag * np.linalg.norm(ang_vel)) * ang_vel # quadratic drag
             coriolis_torque = np.cross(ang_vel, self.moi * ang_vel)
             ang_accel = (self._torque_body + drag_torque - coriolis_torque) / self.moi
@@ -69,7 +68,7 @@ class Drone:
                 ang_accel, # dAngVel
             ])
 
-        self.solver = RK4(self.state, dSdt)
+        self.solver = RK4(self.state, dynamics)
 
     def update(self, dt, ut):
         self._thrust_body = np.array([0., 0., 0.])
@@ -145,7 +144,8 @@ class Drone:
 
         return [f_fr, f_fl, f_br, f_bl]
 
-    def force_to_throttle(self, force:float, rotor:Rotor) -> float:
+    @staticmethod
+    def force_to_throttle(force:float, rotor:Rotor) -> float:
         max_thrust = rotor.kt * (rotor.max_ang_vel**2)
 
         f_clip = np.clip(force, 0.0, max_thrust)
@@ -196,19 +196,14 @@ class Drone:
 if __name__ == "__main__":
     from .rotor import Rotor
     from .sensors import Accelerometer, Gyroscope, GPS, Barometer
-    from simulation.config import DroneConfig, RotorConfig
-
-    S0 = np.array([0., 0., 0.])
-    V0 = np.array([0., 0., 0.,])
-    Q0 = np.array([1., 0., 0., 0.])
-    W0 = np.array([0., 0., 0.])
+    from simulation.config import DroneConfig, RotorConfig, InitialState
 
     quadcopter = Drone(DroneConfig.mass, DroneConfig.moi, DroneConfig.size)
-    quadcopter.position = S0
-    quadcopter.velocity = S0
+    quadcopter.position = InitialState.s0
+    quadcopter.velocity = InitialState.v0
 
-    quadcopter.rotation = Q0
-    quadcopter.angular_velocity = W0
+    quadcopter.rotation = InitialState.q0
+    quadcopter.angular_velocity = InitialState.w0
 
     rotor_kt = 1.e-6
     rotor_b = 2.e-8

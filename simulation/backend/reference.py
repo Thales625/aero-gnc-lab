@@ -74,8 +74,8 @@ class ReferenceBackend():
         # control
         model = LinearizedDrone(DroneConfig.mass, Earth.g, DroneConfig.moi, AvionicsConfig.control_sampling*AvionicsConfig.interval)
 
-        self.control = MPC(DroneConfig.weight, self.drone.available_thrust, self.drone.available_torque, model.Ad, model.Bd, 15, 2) # type: ignore
-        # self.control = LQR(DroneConfig.weight, model.Ad, model.Bd) # type: ignore
+        # self.control = MPC(DroneConfig.weight, self.drone.available_thrust, self.drone.available_torque, model.Ad, model.Bd, 10, 2) # type: ignore
+        self.control = LQR(DroneConfig.weight, model.Ad, model.Bd) # type: ignore
         self.optimal_control = np.zeros(4)
 
         # avionics
@@ -87,7 +87,7 @@ class ReferenceBackend():
         self.drone.update(SimulationConfig.dt, t)
 
         # update target
-        self.control.target_state[:3] = target_position(t)
+        self.control.target_position = target_position(t)
 
         # avionics
         if t - self._avionics_timer >= AvionicsConfig.interval:
