@@ -42,11 +42,11 @@ class LinearizedDrone:
     def __init__(self, mass:float, g:float, moi:np.ndarray, dt:float=1.0):
         Ixx, Iyy, Izz = moi
 
-        # [x, y, z, x', y', z', r, p, y, r', p', y']^T
+        # [x, y, z, x', y', z', r, p, y, r', p', y']
         self.state = np.zeros(12)
 
-        # [thrust, Troll, Tpitch, Tyaw]^T
-        self.u_eq = np.array([mass*g, 0., 0., 0.])
+        self.x_eq = np.zeros_like(self.state)
+        self.u_eq = np.array([mass*g, 0., 0., 0.]) # [thrust, Troll, Tpitch, Tyaw]
 
         # continuos time matrices
         self.Ac = np.zeros((12, 12))
