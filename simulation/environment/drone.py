@@ -1,12 +1,14 @@
 import numpy as np
+from scipy.signal import cont2discrete
 
 from utils import quaternion_multiply, quaternion_conjugate, quaternion_to_euler, rotate_vector
+from utils.quaternion import quaternion_from_euler
 from .rotor import Rotor
 from .sensors import Sensor
 from .earth import Earth
 from .solver import RK4
 
-from simulation.config import RotorConfig
+from simulation.config import RotorConfig, AvionicsConfig
 
 class Drone:
     def __init__(self, mass:float, moi:np.ndarray, size:float):
@@ -31,62 +33,120 @@ class Drone:
         self.k_rot_drag = 0.01
 
         # aux variables
-        self._thrust_body = np.array([0., 0., 0.])
-        self._torque_body = np.array([0., 0., 0.])
-
         self.available_thrust = 0.
         self.available_torque = np.array([0., 0., 0.]) # r, p, y
 
         # solver
-        def dynamics(S, t):
-            pos = S[0:3]
-            vel = S[3:6]
-            rot = S[6:10]
-            ang_vel = S[10:13]
+        self.solver = RK4(self.state, self.dynamics)
 
-            # linear
-            thrust_world = rotate_vector(rot, self._thrust_body)
-            drag_force_world = (-self.k_linear_drag*Earth.density(pos)*np.linalg.norm(vel))*vel
+    def dynamics(self, x:np.ndarray, u:np.ndarray):
+        pos = x[0:3]
+        vel = x[3:6]
+        rot = x[6:10]
+        ang_vel = x[10:13]
 
-            accel = Earth.gravity + (thrust_world + drag_force_world) / mass
+        thrust, roll_torque, pitch_torque, yaw_torque = u
 
-            self.accel_body_state[:] = rotate_vector(quaternion_conjugate(rot), accel)
+        thrust_body = np.array([0., 0., thrust])
+        torque_body = np.array([roll_torque, pitch_torque, yaw_torque])
 
-            # angular
-            omega_quat = np.array([0., ang_vel[0], ang_vel[1], ang_vel[2]])
-            d_rot = 0.5 * quaternion_multiply(rot, omega_quat)
+        # linear
+        thrust_world = rotate_vector(rot, thrust_body)
+        drag_force_world = (-self.k_linear_drag*Earth.density(pos)*np.linalg.norm(vel))*vel
 
-            drag_torque = (-self.k_rot_drag * np.linalg.norm(ang_vel)) * ang_vel # quadratic drag
-            coriolis_torque = np.cross(ang_vel, self.moi * ang_vel)
-            ang_accel = (self._torque_body + drag_torque - coriolis_torque) / self.moi
+        accel = Earth.gravity + (thrust_world + drag_force_world) / self.mass
 
-            return np.concatenate([
-                vel,   # dPos
-                accel, # dVel
+        self.accel_body_state[:] = rotate_vector(quaternion_conjugate(rot), accel)
 
-                d_rot,     # dRot
-                ang_accel, # dAngVel
-            ])
+        # angular
+        omega_quat = np.array([0., ang_vel[0], ang_vel[1], ang_vel[2]])
+        d_rot = 0.5 * quaternion_multiply(rot, omega_quat)
 
-        self.solver = RK4(self.state, dynamics)
+        drag_torque = (-self.k_rot_drag * np.linalg.norm(ang_vel)) * ang_vel
+        coriolis_torque = np.cross(ang_vel, self.moi * ang_vel)
+        ang_accel = (torque_body + drag_torque - coriolis_torque) / self.moi
+
+        return np.concatenate([
+            vel,   # dPos
+            accel, # dVel
+
+            d_rot,     # dRot
+            ang_accel, # dAngVel
+        ])
+
+    def linearize(self, x_eq:np.ndarray, u_eq:np.ndarray, eps=1e-6) -> list[np.ndarray]:
+        def dynamics(x, u):
+            pos = x[0:3]
+            vel = x[3:6]
+            rot = quaternion_from_euler(*x[6:9])
+            ang_vel = x[9:12]
+
+            S = self.dynamics(np.concatenate((pos, vel, rot, ang_vel)), u)
+
+            vel = S[0:3]
+            accel = S[3:6]
+            ang_accel = S[10:13]
+
+            return np.concatenate([vel, accel, ang_vel, ang_accel])
+
+        # A matrix
+        n = x_eq.shape[0]
+        A = np.zeros((n, n))
+
+        for i in range(n):
+            dx = np.zeros(n)
+            dx[i] = eps
+
+            f_plus  = dynamics(x_eq + dx, u_eq)
+            f_minus = dynamics(x_eq - dx, u_eq)
+
+            A[:, i] = (f_plus - f_minus) / (2 * eps)
+
+        # B matrix
+        m = u_eq.shape[0]
+        B = np.zeros((n, m))
+
+        for i in range(m):
+            du = np.zeros(m)
+            du[i] = eps
+
+            f_plus  = dynamics(x_eq, u_eq + du)
+            f_minus = dynamics(x_eq, u_eq - du)
+
+            B[:, i] = (f_plus - f_minus) / (2 * eps)
+
+        # discretize
+        dt = AvionicsConfig.control_sampling*AvionicsConfig.interval
+
+        C = np.eye(12)
+        D = np.zeros((12, 4))
+        Ad, Bd, Cd, Dd, _ = cont2discrete( # type: ignore
+            (A, B, C, D),
+            dt,
+            method='zoh'
+        )
+
+        return (Ad, Bd)
 
     def update(self, dt, ut):
-        self._thrust_body = np.array([0., 0., 0.])
-        self._torque_body = np.array([0., 0., 0.])
+        thrust = 0.
+        roll_torque = 0.
+        pitch_torque = 0.
+        yaw_torque = 0.
 
         for rotor in self.rotors:
             rotor.update(dt)
 
-            rotor_thrust_body = np.array([0., 0., rotor.thrust])
+            torque_body = np.cross(rotor.pos, np.array([0., 0., rotor.thrust]))
 
-            torque_body = np.cross(rotor.pos, rotor_thrust_body)
-            yaw_torque_body = np.array([0., 0., rotor.torque]) # reaction torque
+            thrust += rotor.thrust
 
-            self._thrust_body += rotor_thrust_body
-            self._torque_body += torque_body + yaw_torque_body
+            roll_torque += torque_body[0]
+            pitch_torque += torque_body[1]
+            yaw_torque += rotor.torque
 
         # step solver
-        self.state = self.solver.step(ut, dt)
+        self.state = self.solver.step(dt, np.array([thrust, roll_torque, pitch_torque, yaw_torque]))
 
         # normalize rotation quat
         norm = np.linalg.norm(self.rotation)
