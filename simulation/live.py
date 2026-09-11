@@ -36,6 +36,9 @@ if __name__ == "__main__":
 
     target_plot = ax.scatter(*backend.control.target_state[0:3], c="r", s=50, label="target position")
 
+    # mpc prediction steps
+    mpc_prediction = [ax.scatter(*backend.control.target_state[0:3], c="b", s=10) for i in range(backend.control.Np)]
+
     zoom = 5.
     axis_length = 0.1
     ax.set_xlim([-zoom, zoom])
@@ -139,6 +142,14 @@ if __name__ == "__main__":
             [backend.control.target_state[1]],
             [backend.control.target_state[2]]
         )
+
+        # mpc prediction steps
+        for i in range(backend.control.Np):
+            mpc_prediction[i]._offsets3d = (
+                [backend.control.x.value[0][i] + backend.control.target_state[0]],
+                [backend.control.x.value[1][i] + backend.control.target_state[1]],
+                [backend.control.x.value[2][i] + backend.control.target_state[2]]
+            )
 
         t_arr.append(t)
 
