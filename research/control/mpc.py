@@ -16,7 +16,7 @@ class MPC:
         self.Np = prediction_horizon
         self.Nc = control_horizon
 
-        pos_cost = 10
+        pos_cost = 40
         vel_cost = 10
 
         ang_cost = 10
