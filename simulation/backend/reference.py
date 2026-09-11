@@ -73,14 +73,17 @@ class ReferenceBackend():
 
         # control
         model = LinearizedDrone(DroneConfig.mass, Earth.g, DroneConfig.moi, AvionicsConfig.control_sampling*AvionicsConfig.interval)
+        # Ad, Bd = model.Ad, model.Bd
 
-        # self.control = MPC(DroneConfig.weight, self.drone.available_thrust, self.drone.available_torque, model.Ad, model.Bd, 10, 2) # type: ignore
-        self.control = LQR(DroneConfig.weight, model.Ad, model.Bd) # type: ignore
+        Ad, Bd = self.drone.linearize(model.x_eq, model.u_eq)
+
+        self.control = MPC(DroneConfig.weight, self.drone.available_thrust, self.drone.available_torque, model.Ad, model.Bd, 10, 5) # type: ignore
+        # self.control = LQR(DroneConfig.weight, Ad, Bd) # type: ignore
         self.optimal_control = np.zeros(4)
 
         # avionics
         self._avionics_timer = 0.0
-        self._control_counter = 0
+        self._control_counter = AvionicsConfig.control_sampling
 
     def sim_loop(self, t):
         # update simulation
@@ -107,8 +110,10 @@ class ReferenceBackend():
             if self._control_counter >= AvionicsConfig.control_sampling:
                 self._control_counter = 0
 
-                self.optimal_control = self.control.compute_control_input(self.drone.model_state) # ideal navigation
-                # self.optimal_control = self.control.compute_control_input(self.kalman.model_state) # kalman estimation
+                if SimulationConfig.ideal_navigation:
+                    self.optimal_control = self.control.compute_control_input(self.drone.model_state) # ideal navigation
+                else:
+                    self.optimal_control = self.control.compute_control_input(self.kalman.model_state) # kalman estimation
 
                 self.drone.apply_control_input(self.optimal_control)
 

@@ -13,7 +13,8 @@ def target_position(t: float) -> np.ndarray:
     ])
 
 class SimulationConfig:
-    dt: ClassVar[float] = 0.3e-3
+    dt: ClassVar[float] = 1e-3
+    ideal_navigation: ClassVar[bool] = True
 
 class StaticSimulationConfig:
     total_time: ClassVar[float] = 1.2
@@ -24,7 +25,7 @@ class LiveSimulationConfig:
 
 class AvionicsConfig:
     interval: ClassVar[float] = 3e-3
-    control_sampling: ClassVar[int] = 3
+    control_sampling: ClassVar[int] = 50
 
 class SensorsConfig:
     acc_interval:  ClassVar[float] = 1e-3
