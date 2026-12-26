@@ -101,10 +101,6 @@ class EmbeddedBackend():
         gyro_val = self.gyro()
         baro_val = self.baro()
 
-        # force navigation - DEBUG
-        # for i, v in enumerate(self.drone.state):
-        #     self.avionics.state.kalman.state[i] = v
-
         # update avionics
         self.avionics.set_sensors(
             ut=t*1000, # ms
@@ -112,6 +108,11 @@ class EmbeddedBackend():
             gyro_val=gyro_val,
             baro_val=baro_val[0]
         )
+
+        if SimulationConfig.ideal_navigation:
+            for i, v in enumerate(self.drone.state):
+                self.avionics.state.kalman.state[i] = v
+
         self.avionics.update(t)
 
         # capture control input

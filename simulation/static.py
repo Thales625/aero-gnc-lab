@@ -81,9 +81,9 @@ if __name__ == "__main__":
     ax_pos.plot(t_arr, tgt_state_arr[2], color="blue",  linestyle=":", alpha=0.6, label="Target Z")
 
     # true
-    ax_pos.plot(t_arr, true_state_arr[0], color="red",   linestyle="-", alpha=0.8, label="True X")
-    ax_pos.plot(t_arr, true_state_arr[1], color="green", linestyle="-", alpha=0.8, label="True Y")
-    ax_pos.plot(t_arr, true_state_arr[2], color="blue",  linestyle="-", alpha=0.8, label="True Z")
+    ax_pos.plot(t_arr, true_state_arr[0], color="red",   linestyle="-", alpha=0.8, label=(("" if ignore_estimation else "True ") + "X"))
+    ax_pos.plot(t_arr, true_state_arr[1], color="green", linestyle="-", alpha=0.8, label=(("" if ignore_estimation else "True ") + "Y"))
+    ax_pos.plot(t_arr, true_state_arr[2], color="blue",  linestyle="-", alpha=0.8, label=(("" if ignore_estimation else "True ") + "Z"))
 
     # estimated
     if not ignore_estimation:
@@ -105,9 +105,9 @@ if __name__ == "__main__":
         pitch_arr.append(np.rad2deg(pitch))
         roll_arr.append(np.rad2deg(roll))
         yaw_arr.append(np.rad2deg(yaw))
-    ax_att.plot(t_arr, pitch_arr, color="red",  linestyle="-", alpha=0.8, label=r"True $\phi$")
-    ax_att.plot(t_arr, roll_arr, color="green", linestyle="-", alpha=0.8, label=r"True $\theta$")
-    ax_att.plot(t_arr, yaw_arr, color="blue",   linestyle="-", alpha=0.8, label=r"True $\psi$")
+    ax_att.plot(t_arr, pitch_arr, color="red",  linestyle="-", alpha=0.8, label=(("" if ignore_estimation else "True ") + "Pitch"))
+    ax_att.plot(t_arr, roll_arr, color="green", linestyle="-", alpha=0.8, label=(("" if ignore_estimation else "True ") + "Roll"))
+    ax_att.plot(t_arr, yaw_arr, color="blue",   linestyle="-", alpha=0.8, label=(("" if ignore_estimation else "True ") + "Yaw"))
 
     # estimated
     if not ignore_estimation:
@@ -141,10 +141,10 @@ if __name__ == "__main__":
     ax_command.set_xlabel("Time (s)")
     ax_command.set_ylabel("Control Signal")
     ax_command.set_ylim(-0.05, 1.05)
-    ax_command.plot(t_arr, cmd_arr[0], "red",    label="FR")
     ax_command.plot(t_arr, cmd_arr[1], "green",  label="FL")
-    ax_command.plot(t_arr, cmd_arr[2], "blue",   label="BR")
     ax_command.plot(t_arr, cmd_arr[3], "orange", label="BL")
+    ax_command.plot(t_arr, cmd_arr[0], "red",    label="FR")
+    ax_command.plot(t_arr, cmd_arr[2], "blue",   label="BR")
     ax_command.grid(True, linestyle="--", alpha=0.5)
     ax_command.legend(ncol=2)
 

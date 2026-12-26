@@ -73,12 +73,10 @@ class ReferenceBackend():
 
         # control
         model = LinearizedDrone(DroneConfig.mass, Earth.g, DroneConfig.moi, AvionicsConfig.control_sampling*AvionicsConfig.interval)
-        # Ad, Bd = model.Ad, model.Bd
-
         Ad, Bd = self.drone.linearize(model.x_eq, model.u_eq)
 
-        self.control = MPC(DroneConfig.weight, self.drone.available_thrust, self.drone.available_torque, model.Ad, model.Bd, 10, 5) # type: ignore
-        # self.control = LQR(DroneConfig.weight, Ad, Bd) # type: ignore
+        # self.control = MPC(DroneConfig.weight, self.drone.available_thrust, self.drone.available_torque, Ad, Bd, 5, 2) # type: ignore
+        self.control = LQR(DroneConfig.weight, Ad, Bd) # type: ignore
         self.optimal_control = np.zeros(4)
 
         # avionics
