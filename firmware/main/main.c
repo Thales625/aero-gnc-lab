@@ -408,8 +408,8 @@ void wifi_rx_task(void *arg) {
 
     struct sockaddr_in bind_addr = {
         .sin_family = AF_INET,
-        .sin_addr.s_addr = htonl(INADDR_ANY),
-        .sin_port = htons(DRONE_UDP_PORT)
+        .sin_port = htons(DRONE_UDP_PORT),
+        .sin_addr.s_addr = htonl(INADDR_ANY)
     };
 
     int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);

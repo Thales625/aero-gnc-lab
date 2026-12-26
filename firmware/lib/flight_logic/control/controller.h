@@ -2,8 +2,7 @@
 #define __CONTROLLER_H__
 
 typedef struct {
-    float mass;
-    float gravity;
+    float weight;
 
     float K[4][12];
     float target_state[12]; // x, y, z, vx, vy, vz, roll, pitch, yaw, roll_rate, pitch_rate, yaw_rate

@@ -5,7 +5,7 @@
 
 #include <string.h>
 
-#define LQR_SAMPLING 5
+#define LQR_SAMPLING 1
 
 #ifdef SIMULATION_BUILD
 #include <stddef.h>
@@ -32,7 +32,14 @@ void sim_log_internal(const char *fmt, ...) {
 void flight_logic_init(flight_logic_t *core) {
     memset(core, 0, sizeof(*core));
 
-    kalman_init(&core->state.kalman, (float[]){ 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f });
+    kalman_init(&core->state.kalman,
+        (float[]){
+            0.f, 0.f, 0.f,
+            0.f, 0.f, 0.f,
+            1.f, 0.f, 0.f, 0.f,
+            0.f, 0.f, 0.f
+        }
+    );
     lqr_init(&core->state.controller, 0.2f, 9.81f);
 }
 
@@ -40,19 +47,21 @@ void flight_logic_update(flight_logic_t *core) {
     static float model_state[12];
     static float motor_throttle[4];
     static uint32_t lqr_counter = 0;
-    static uint32_t last_ut = 0;
+    // static uint32_t last_ut = 0;
     // static float prev_altitude_baro = 0.0f;
 
+    /*
     if (last_ut == 0) {
         last_ut = core->state.ut;
         return;
     }
 
-    float dt = (core->state.ut - last_ut) * 0.001f;
+    // float dt = (core->state.ut - last_ut) * 0.001f;
     last_ut = core->state.ut;
+    */
 
     // navigation
-    kalman_predict(&core->state.kalman, dt, &core->state.accel, &core->state.ang_vel);
+    // kalman_predict(&core->state.kalman, dt, &core->state.accel, &core->state.ang_vel);
     // kalman_update_accel(&core->state.kalman, &core->state.accel);
     /*
     if (core->state.altitude_baro != prev_altitude_baro) {
@@ -83,7 +92,7 @@ void flight_logic_update(flight_logic_t *core) {
             }
 
             // control
-            if (lqr_counter++ >= LQR_SAMPLING){
+            if (++lqr_counter >= LQR_SAMPLING){
                 lqr_counter = 0;
 
                 kalman_model_state(&core->state.kalman, &core->state.ang_vel, model_state);
