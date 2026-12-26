@@ -20,10 +20,10 @@ class MPC:
         vel_cost = 10
 
         ang_cost = 10
-        ang_vel_cost = 10
+        ang_vel_cost = 50
 
         self.Q = np.diag([ # state cost matrix
-            pos_cost, pos_cost, pos_cost*5., # position
+            pos_cost, pos_cost, pos_cost*2., # position
             vel_cost, vel_cost, vel_cost, # velocity
 
             ang_cost, ang_cost, ang_cost, # angle
@@ -32,7 +32,8 @@ class MPC:
 
         self.R = np.eye(4) * 10. # control input cost matrix
 
-        self.S = np.diag([100, 20, 20, 20]) # control input variation cost matrix
+        self.S = np.diag([10, 2, 2, 2]) # control input variation cost matrix
+        # self.S = np.diag([100, 20, 20, 20]) # control input variation cost matrix
 
         self.P = solve_discrete_are(Ad, Bd, self.Q, self.R)
 

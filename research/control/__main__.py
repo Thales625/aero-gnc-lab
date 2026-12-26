@@ -3,10 +3,18 @@ if __name__ == "__main__":
 
     from simulation.config import DroneConfig, AvionicsConfig
     from simulation.environment.earth import Earth
+    from simulation.environment.drone import Drone
     from research.model import LinearizedDrone
 
-    model = LinearizedDrone(DroneConfig.mass, Earth.g, DroneConfig.moi, AvionicsConfig.interval)
-    control = LQR(DroneConfig.weight, model.Ad, model.Bd) # type: ignore
+    model = LinearizedDrone(DroneConfig.mass, Earth.g, DroneConfig.moi, AvionicsConfig.interval*AvionicsConfig.control_sampling)
+
+    # from Jacobian
+    drone = Drone(DroneConfig.mass, DroneConfig.moi, DroneConfig.size)
+    Ad, Bd = drone.linearize(model.x_eq, model.u_eq)
+    control = LQR(DroneConfig.weight, Ad, Bd) # type: ignore
+
+    # from model
+    # control = LQR(DroneConfig.weight, model.Ad, model.Bd) # type: ignore
 
     print("---LQR K Matrix---")
     N = control.K.shape[0]
