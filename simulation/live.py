@@ -1,4 +1,5 @@
 from simulation.config import SimulationConfig, LiveSimulationConfig
+from research.control import LQR, MPC
 
 from utils.quaternion import rotate_vector
 
@@ -34,12 +35,12 @@ if __name__ == "__main__":
     ax = fig.add_subplot(gs[:, 0], projection="3d")
     ax.set_title("3D View")
 
-    target_plot = ax.scatter(*backend.control.target_state[0:3], c="r", s=50, label="target position")
-
     # mpc prediction steps
-    use_mpc = hasattr(backend.control, "Np")
+    use_mpc = type(backend.control) == MPC
     if use_mpc:
-        mpc_prediction = [ax.scatter(*backend.control.target_state[0:3], c="b", s=10) for i in range(backend.control.Np)]
+        mpc_prediction = [ax.scatter(*backend.control.target_state[0:3], c="orange", s=10, label="MPC prediction steps" if i == 0 else "") for i in range(backend.control.Np)]
+
+    target_plot = ax.scatter(*backend.control.target_state[0:3], c="r", s=50, label="target position")
 
     zoom = 5.
     axis_length = 0.1

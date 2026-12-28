@@ -74,7 +74,7 @@ class Drone:
             ang_accel, # dAngVel
         ])
 
-    def linearize(self, x_eq:np.ndarray, u_eq:np.ndarray, eps=1e-6) -> list[np.ndarray]:
+    def linearize(self, x_eq:np.ndarray, u_eq:np.ndarray, eps=1e-6, dt:float|None=None) -> list[np.ndarray]:
         def dynamics(x, u):
             pos = x[0:3]
             vel = x[3:6]
@@ -116,7 +116,7 @@ class Drone:
             B[:, i] = (f_plus - f_minus) / (2 * eps)
 
         # discretize
-        dt = AvionicsConfig.control_sampling*AvionicsConfig.interval
+        if dt is None: dt = AvionicsConfig.control_sampling*AvionicsConfig.interval
 
         C = np.eye(12)
         D = np.zeros((12, 4))
