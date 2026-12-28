@@ -7,13 +7,13 @@ from simulation.environment.earth import Earth
 
 def target_position(t: float) -> np.ndarray:
     return np.array([
-        5.,
-        15.,
-        30.# np.cos(2.*t)
+        1.,
+        min(8., np.exp(t-6.0)),
+        30.,
     ])
 
 class SimulationConfig:
-    dt: ClassVar[float] = 1e-3
+    dt: ClassVar[float] = 0.01
     ideal_navigation: ClassVar[bool] = True
 
 class StaticSimulationConfig:
@@ -24,7 +24,6 @@ class LiveSimulationConfig:
     steps_per_frame: ClassVar[int] = 10
 
 class AvionicsConfig:
-    # interval: ClassVar[float] = 1e-2
     interval: ClassVar[float] = 3e-3
     control_sampling: ClassVar[int] = 1
 
