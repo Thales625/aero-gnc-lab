@@ -71,13 +71,33 @@ class ReferenceBackend():
         # navigation
         self.kalman = Kalman(self.drone.state, self.baro, self.gps)
 
-        # control
-        model = LinearizedDrone(DroneConfig.mass, Earth.g, DroneConfig.moi, AvionicsConfig.control_sampling*AvionicsConfig.interval)
-        Ad, Bd = self.drone.linearize(model.x_eq, model.u_eq)
+        # model
+        model_dt = 0.5
+        model = LinearizedDrone(mass=DroneConfig.mass, g=Earth.g, moi=DroneConfig.moi, dt=model_dt)
+        # Ad, Bd = self.drone.linearize(x_eq=model.x_eq, u_eq=model.u_eq, dt=model_dt)
+        Ad, Bd = model.Ad, model.Bd
 
-        # self.control = MPC(DroneConfig.weight, self.drone.available_thrust, self.drone.available_torque, Ad, Bd, 5, 2) # type: ignore
-        self.control = LQR(DroneConfig.weight, Ad, Bd) # type: ignore
+        # control
         self.optimal_control = np.zeros(4)
+
+        use_mpc = True
+        if use_mpc:
+            self.control = MPC(
+                weight=DroneConfig.weight,
+                av_thrust=self.drone.available_thrust,
+                av_torque=self.drone.available_torque,
+                Ad=Ad,
+                Bd=Bd,
+                prediction_horizon=10,
+                control_horizon=5,
+                dt=model_dt
+            )
+        else:
+            self.control = LQR(
+                weight=DroneConfig.weight,
+                Ad=Ad,
+                Bd=Bd
+            )
 
         # avionics
         self._avionics_timer = 0.0
