@@ -2,10 +2,10 @@ import numpy as np
 from scipy.linalg import solve_discrete_are
 
 class LQR:
-    def __init__(self, weight:float, Ad:np.ndarray, Bd:np.ndarray):
+    def __init__(self, g:float, Ad:np.ndarray, Bd:np.ndarray):
         self.target_state = np.zeros(12)
 
-        self.u_eq = np.array([weight, 0., 0., 0.])
+        self.u_eq = np.array([g, 0., 0., 0.])
 
         # LQR
         pos_cost = 40

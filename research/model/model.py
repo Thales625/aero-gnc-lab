@@ -19,34 +19,32 @@ d(p')/dt:   0 0 0   0  0  0      0  0  0   0  0  0
 d(y')/dt:   0 0 0   0  0  0      0  0  0   0  0  0
 
 
-u = [Fthurst, Troll, Tpitch, Tyaw]
+u = [acc, ang_accel_roll, ang_accel_pitch, ang_accel_yaw]
 
 B MATRIX
-            Fth    Tr   Tp   Ty
-d(x)/dt :   0      0    0    0
-d(y)/dt :   0      0    0    0
-d(z)/dt :   0      0    0    0
-d(x')/dt:   0      0    0    0
-d(y')/dt:   0      0    0    0
-d(z')/dt:   1/mass 0    0    0
+            Fth   Ar   Ap   Ay
+d(x)/dt :   0     0    0    0
+d(y)/dt :   0     0    0    0
+d(z)/dt :   0     0    0    0
+d(x')/dt:   0     0    0    0
+d(y')/dt:   0     0    0    0
+d(z')/dt:   1     0    0    0
 
-d(r)/dt :   0      0    0    0
-d(p)/dt :   0      0    0    0
-d(y)/dt :   0      0    0    0
-d(r')/dt:   0      1/Ix 0    0
-d(p')/dt:   0      0    1/Iy 0
-d(y')/dt:   0      0    0    1/Iz
+d(r)/dt :   0     0    0    0
+d(p)/dt :   0     0    0    0
+d(y)/dt :   0     0    0    0
+d(r')/dt:   0     1    0    0
+d(p')/dt:   0     0    1    0
+d(y')/dt:   0     0    0    1
 """
 
 class LinearizedDrone:
-    def __init__(self, mass:float, g:float, moi:np.ndarray, dt:float=1.0):
-        Ixx, Iyy, Izz = moi
-
+    def __init__(self, g:float, dt:float=1.0):
         # [x, y, z, x', y', z', r, p, y, r', p', y']
         self.state = np.zeros(12)
 
         self.x_eq = np.zeros_like(self.state)
-        self.u_eq = np.array([mass*g, 0., 0., 0.]) # [thrust, Troll, Tpitch, Tyaw]
+        self.u_eq = np.array([g, 0., 0., 0.]) # [accel, ang_accel_roll, ang_accel_pitch, ang_accel_yaw]
 
         # continuos time matrices
         self.Ac = np.zeros((12, 12))
@@ -64,11 +62,11 @@ class LinearizedDrone:
         self.Ac[8, 11] = 1.0 # d(yaw)/dt = y'
 
 
-        self.Bc[5, 0]  = 1.0 / mass # d(z')/dt = F / m
+        self.Bc[5, 0]  = 1.0 # d(z')/dt = accel
 
-        self.Bc[9, 1]  = 1.0 / Ixx # d(r')/dt = Tr / Ixx
-        self.Bc[10, 2] = 1.0 / Iyy # d(p')/dt = Tp / Iyy
-        self.Bc[11, 3] = 1.0 / Izz # d(y')/dt = Ty / Izz
+        self.Bc[9, 1]  = 1.0 # d(r')/dt = Ar
+        self.Bc[10, 2] = 1.0 # d(p')/dt = Ap
+        self.Bc[11, 3] = 1.0 # d(y')/dt = Ay
 
         self.C = np.eye(12)
         self.D = np.zeros((12, 4))

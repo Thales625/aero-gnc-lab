@@ -3,10 +3,10 @@ import cvxpy as cp
 from scipy.linalg import solve_discrete_are
 
 class MPC:
-    def __init__(self, weight:float, av_thrust:float, av_torque:np.ndarray, Ad:np.ndarray, Bd:np.ndarray, prediction_horizon:int=10, control_horizon:int=5, dt:float=1.0):
+    def __init__(self, g:float, av_accel:float, av_ang_accel:np.ndarray, Ad:np.ndarray, Bd:np.ndarray, prediction_horizon:int=10, control_horizon:int=5, dt:float=1.0):
         self.target_state = np.zeros(12, dtype=float) # [x, y, z, x', y', z', r, p, y, r', p', y']
 
-        self.u_eq = np.array([weight, 0., 0., 0.], dtype=float) # [thrust, torque_r, torque_p, torque_y]
+        self.u_eq = np.array([g, 0., 0., 0.], dtype=float) # [acceleration, ang_accel_r, ang_accel_p, ang_accel_y]
 
         # model
         self.Ad = np.asarray(Ad, dtype=float)
@@ -50,13 +50,12 @@ class MPC:
         self.x0 = cp.Parameter(x_n)
 
         # physical limits
-        thrust_min = 0.0
-        thrust_max = av_thrust
-        torque_max = av_torque
+        accel_min = 0.0
+        accel_max = av_accel
 
         # convert physical limits to deviation limits (u_opt)
-        self.u_min = np.array([thrust_min - weight, -torque_max[0], -torque_max[1], -torque_max[2]], dtype=float)
-        self.u_max = np.array([thrust_max - weight,  torque_max[0],  torque_max[1],  torque_max[2]], dtype=float)
+        self.u_min = np.array([accel_min - g, -av_ang_accel[0], -av_ang_accel[1], -av_ang_accel[2]], dtype=float)
+        self.u_max = np.array([accel_max - g,  av_ang_accel[0],  av_ang_accel[1],  av_ang_accel[2]], dtype=float)
 
         cost = 0
 
@@ -99,9 +98,7 @@ class MPC:
         # state = [x, y, z, x', y', z', r, p, y, r', p', y']^T
         self.x0.value = np.asarray(current_state, dtype=float) - self.target_state
 
-        # self.problem.solve(solver=cp.OSQP, warm_start=True)
         self.problem.solve(solver=cp.OSQP, warm_start=True, polish=False)
-        # self.problem.solve(solver=cp.OSQP, warm_start=True, polish=True)
 
         if self.problem.status not in ["optimal", "optimal_inaccurate"]:
             print(self.problem.status)
