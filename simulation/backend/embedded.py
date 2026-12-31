@@ -19,7 +19,7 @@ class Control():
 
 class EmbeddedBackend():
     def __init__(self):
-        self.drone = Drone(DroneConfig.mass, DroneConfig.moi, DroneConfig.size)
+        self.drone = Drone(DroneConfig.mass, DroneConfig.moi, DroneConfig.size, DroneConfig.cd)
         self.drone.position = InitialState.s0
         self.drone.velocity = InitialState.v0
         self.drone.rotation = InitialState.q0
