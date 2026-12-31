@@ -18,7 +18,7 @@ class MPC:
         self.Np = int(prediction_horizon)
         self.Nc = int(control_horizon)
 
-        pos_cost = 30.
+        pos_cost = 40.
         vel_cost = 15.
 
         ang_cost = 25.
@@ -32,9 +32,9 @@ class MPC:
             ang_vel_cost, ang_vel_cost, ang_vel_cost # angular velocity
         ])
 
-        self.R = np.eye(4, dtype=float) * 10.0 # control input cost matrix
+        self.R = np.eye(4, dtype=float) * 0.5 # control input cost matrix
 
-        self.S = np.diag([1., 20., 20., 20.]) # control input variation cost matrix
+        self.S = np.diag([1., 2., 2., 2.]) * 2.0 # control input variation cost matrix
 
         self.P = solve_discrete_are(Ad, Bd, self.Q, self.R)
 
@@ -91,6 +91,7 @@ class MPC:
             ]
 
         cost += cp.quad_form(self.x[:, self.Np], self.P) # terminal state cost using the infinite-horizon LQR value function
+        # cost += 100. * cp.sum(cp.pos(-self.x[2, :])) # penalize negative altitude
 
         self.problem = cp.Problem(cp.Minimize(cost), constraints)
 
