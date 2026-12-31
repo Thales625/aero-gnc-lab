@@ -148,12 +148,15 @@ if __name__ == "__main__":
 
         # mpc prediction steps
         if use_mpc:
-            for i in range(backend.control.Np):
-                mpc_prediction[i]._offsets3d = (
-                    [backend.control.x.value[0][i] + backend.control.target_state[0]],
-                    [backend.control.x.value[1][i] + backend.control.target_state[1]],
-                    [backend.control.x.value[2][i] + backend.control.target_state[2]]
-                )
+            try:
+                for i in range(backend.control.Np):
+                    mpc_prediction[i]._offsets3d = (
+                        [backend.control.x.value[0][i] + backend.control.target_state[0]],
+                        [backend.control.x.value[1][i] + backend.control.target_state[1]],
+                        [backend.control.x.value[2][i] + backend.control.target_state[2]]
+                    )
+            except TypeError as e:
+                pass
 
         t_arr.append(t)
 
