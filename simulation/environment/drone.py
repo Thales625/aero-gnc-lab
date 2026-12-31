@@ -11,7 +11,7 @@ from .solver import RK4
 from simulation.config import RotorConfig, AvionicsConfig
 
 class Drone:
-    def __init__(self, mass:float, moi:np.ndarray, size:float):
+    def __init__(self, mass:float, moi:np.ndarray, size:float, cd:float):
         self.state = np.array([
             0., 0., 0., # position | Vec3
             0., 0., 0., # velocity | Vec3
@@ -29,7 +29,7 @@ class Drone:
         self.sensors = dict()
 
         # drag
-        self.k_linear_drag = 0.4 * (self.size**2)
+        self.k_linear_drag = cd * (self.size**2)
         self.k_rot_drag = 0.01
 
         # aux variables
@@ -183,24 +183,24 @@ class Drone:
         return sensor
 
     def apply_control_input(self, u:np.ndarray):
-        thrust, roll_torque, pitch_torque, yaw_torque = u
+        accel, roll_ang_accel, pitch_ang_accel, yaw_ang_accel = u
 
         # command
-        for i, force in enumerate(self.MMA(thrust, roll_torque, pitch_torque, yaw_torque)):
-            self.rotors[i].control = self.force_to_throttle(force, self.rotors[i])
+        for i, accel in enumerate(self.MMA(accel, roll_ang_accel, pitch_ang_accel, yaw_ang_accel)):
+            self.rotors[i].control = self.accel_to_throttle(accel, self.rotors[i])
 
     # motor mixing algorithm (without priority)
-    def MMA(self, thrust:float, roll_torque:float, pitch_torque:float, yaw_torque:float) -> list[float]:
-        delta_roll = roll_torque / (4 * self.size)
-        delta_pitch = pitch_torque / (4 * self.size)
-        delta_yaw = yaw_torque / (4 * RotorConfig.b_kt_ratio)
+    def MMA(self, accel:float, roll_ang_accel:float, pitch_ang_accel:float, yaw_ang_accel:float) -> list[float]:
+        delta_roll = roll_ang_accel / (4.0 * self.size)
+        delta_pitch = pitch_ang_accel / (4.0 * self.size)
+        delta_yaw = yaw_ang_accel / (4.0 * RotorConfig.b_kt_ratio)
 
-        thrust /= 4.0
+        accel /= 4.0
 
-        f_fr = thrust - delta_pitch + delta_yaw + delta_roll
-        f_fl = thrust - delta_pitch - delta_yaw - delta_roll
-        f_br = thrust + delta_pitch - delta_yaw + delta_roll
-        f_bl = thrust + delta_pitch + delta_yaw - delta_roll
+        f_fr = accel - delta_pitch + delta_yaw + delta_roll
+        f_fl = accel - delta_pitch - delta_yaw - delta_roll
+        f_br = accel + delta_pitch - delta_yaw + delta_roll
+        f_bl = accel + delta_pitch + delta_yaw - delta_roll
 
         return [f_fr, f_fl, f_br, f_bl]
 
@@ -211,6 +211,13 @@ class Drone:
         f_clip = np.clip(force, 0.0, max_thrust)
 
         return np.sqrt(f_clip / max_thrust)
+
+    def accel_to_throttle(self, accel:float, rotor:Rotor) -> float:
+        max_accel = rotor.kt * (rotor.max_ang_vel**2) / self.mass
+
+        a_clip = np.clip(accel, 0.0, max_accel)
+
+        return np.sqrt(a_clip / max_accel)
 
     @property
     def model_state(self) -> np.ndarray:
