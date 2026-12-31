@@ -12,7 +12,7 @@ import numpy as np
 
 class ReferenceBackend():
     def __init__(self):
-        self.drone = Drone(DroneConfig.mass, DroneConfig.moi, DroneConfig.size)
+        self.drone = Drone(DroneConfig.mass, DroneConfig.moi, DroneConfig.size, DroneConfig.cd)
         self.drone.position = InitialState.s0
         self.drone.velocity = InitialState.v0
         self.drone.rotation = InitialState.q0
@@ -72,10 +72,11 @@ class ReferenceBackend():
         self.kalman = Kalman(self.drone.state, self.baro, self.gps)
 
         # model
-        model_dt = 0.5
-        model = LinearizedDrone(mass=DroneConfig.mass, g=Earth.g, moi=DroneConfig.moi, dt=model_dt)
-        # Ad, Bd = self.drone.linearize(x_eq=model.x_eq, u_eq=model.u_eq, dt=model_dt)
+        # model_dt = AvionicsConfig.interval / AvionicsConfig.control_sampling
+        model_dt = 0.25
+        model = LinearizedDrone(g=Earth.g, dt=model_dt)
         Ad, Bd = model.Ad, model.Bd
+        # Ad, Bd = self.drone.linearize(x_eq=model.x_eq, u_eq=model.u_eq, dt=model_dt)
 
         # control
         self.optimal_control = np.zeros(4)
@@ -83,9 +84,9 @@ class ReferenceBackend():
         use_mpc = True
         if use_mpc:
             self.control = MPC(
-                weight=DroneConfig.weight,
-                av_thrust=self.drone.available_thrust,
-                av_torque=self.drone.available_torque,
+                g=Earth.g,
+                av_accel=self.drone.available_thrust/self.drone.mass,
+                av_ang_accel=self.drone.available_torque/self.drone.moi,
                 Ad=Ad,
                 Bd=Bd,
                 prediction_horizon=10,
@@ -94,7 +95,7 @@ class ReferenceBackend():
             )
         else:
             self.control = LQR(
-                weight=DroneConfig.weight,
+                g=Earth.g,
                 Ad=Ad,
                 Bd=Bd
             )
