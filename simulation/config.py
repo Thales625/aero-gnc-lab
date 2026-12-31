@@ -6,11 +6,13 @@ from utils.quaternion import quaternion_from_euler
 from simulation.environment.earth import Earth
 
 def target_position(t: float) -> np.ndarray:
-    return np.array([
-        1.,
-        min(8., np.exp(t-6.0)),
-        30.,
-    ])
+    return np.zeros(3, dtype=float)
+
+class InitialState:
+    s0: ClassVar[np.ndarray] = np.array([0.0, -30.0, -10.0])
+    v0: ClassVar[np.ndarray] = np.zeros(3, dtype=float)
+    q0: ClassVar[np.ndarray] = quaternion_from_euler(0., 0., 0., True)
+    w0: ClassVar[np.ndarray] = np.array([0., 0., 0.])
 
 class SimulationConfig:
     dt: ClassVar[float] = 0.01
@@ -49,12 +51,7 @@ class RotorConfig:
 class DroneConfig:
     mass: ClassVar[float] = 0.2
     size: ClassVar[float] = 0.2
+    cd: ClassVar[float] = 0.02
 
-    moi = (mass * size**2) * np.array([0.5, 0.5,  1])
+    moi = (mass * size**2) * np.array([0.5, 0.5,  1.0], dtype=float)
     weight = mass * Earth.g
-
-class InitialState:
-    s0: ClassVar[np.ndarray] = np.zeros(3)
-    v0: ClassVar[np.ndarray] = np.zeros(3)
-    q0: ClassVar[np.ndarray] = quaternion_from_euler(0., 0., 0., True)
-    w0: ClassVar[np.ndarray] = np.array([0., 0., 0.])
